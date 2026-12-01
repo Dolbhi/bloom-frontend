@@ -1,4 +1,3 @@
-import { mockPlants } from '../data/mockPlants';
 import type { Plant } from '../types/plant';
 
 /** The UI depends on this interface, not fetch() or backend-specific responses. */
@@ -22,7 +21,10 @@ type PlantDetailRecord = PlantRecord & {
   } | null;
 };
 
-const API_URL = process.env.EXPO_PUBLIC_API_URL;
+const API_URL = process.env.EXPO_PUBLIC_API_URL?.trim();
+if (!API_URL) {
+  throw new Error("EXPO_PUBLIC_API_URL must be configured in mobile/.env.local with a non-blank API URL.");
+}
 const plantsUrl = `${API_URL.replace(/\/+$/, "")}/plants`;
 
 async function getJson<T>(url: string): Promise<T> {
