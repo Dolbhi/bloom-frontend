@@ -2,12 +2,12 @@ import { StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { router } from 'expo-router';
-import { BloomButton } from '../../components/BloomButton';
-import { BloomLogo } from '../../components/BloomLogo';
-import { BloomScreen } from '../../components/BloomScreen';
-import { Radii, Spacing } from '../../constants/theme';
-import { colors } from '../../theme/colors';
-import { displayTypography } from '../../theme/typography';
+import { BloomButton } from '@/components/BloomButton';
+import { BloomLogo } from '@/components/BloomLogo';
+import { BloomScreen } from '@/components/BloomScreen';
+import { Radii, Spacing } from '@/constants/theme';
+import { colors } from '@/theme/colors';
+import { displayTypography } from '@/theme/typography';
 
 export default function ProfileScreen() {
   return (
@@ -34,7 +34,7 @@ export default function ProfileScreen() {
         <View style={styles.card}>
           <Text accessibilityRole="header" style={styles.cardHeading}>Account</Text>
           <Text style={styles.body}>The account preview shows the sign-in and account creation screens. Authentication is unavailable in this demo.</Text>
-          <BloomButton label="Open account preview" width="100%" onPress={() => router.push('/account')} />
+          <BloomButton label="Open account preview" width="100%" onPress={() => router.push('/profile/account')} />
         </View>
 
         <View style={styles.section}>
@@ -51,7 +51,7 @@ export default function ProfileScreen() {
           <View style={styles.card}>
             <Text style={styles.cardHeading}>Review contributions</Text>
             <Text style={styles.body}>Explore the sample review queue. Decisions only affect the review preview.</Text>
-            <BloomButton variant="secondary" label="Open review preview" width="100%" onPress={() => router.push('/review')} />
+            <BloomButton variant="secondary" label="Open review preview" width="100%" onPress={() => router.push('/profile/review')} />
           </View>
         </View>
       </View>

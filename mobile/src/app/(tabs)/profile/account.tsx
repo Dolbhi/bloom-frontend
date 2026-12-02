@@ -3,13 +3,13 @@ import { Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View }
 import { Text, TextInput } from 'react-native-paper';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { router, useFocusEffect } from 'expo-router';
-import { BloomButton } from '../components/BloomButton';
-import { BloomFilterChip } from '../components/BloomFilterChip';
-import { BloomLogo } from '../components/BloomLogo';
-import { BloomScreen } from '../components/BloomScreen';
-import { ControlSize, Radii, Spacing } from '../constants/theme';
-import { colors } from '../theme/colors';
-import { displayTypography } from '../theme/typography';
+import { BloomButton } from '@/components/BloomButton';
+import { BloomFilterChip } from '@/components/BloomFilterChip';
+import { BloomLogo } from '@/components/BloomLogo';
+import { BloomScreen } from '@/components/BloomScreen';
+import { ControlSize, Radii, Spacing } from '@/constants/theme';
+import { colors } from '@/theme/colors';
+import { displayTypography } from '@/theme/typography';
 
 const modes = ['Sign in', 'Create account'] as const;
 type Mode = (typeof modes)[number];
@@ -115,7 +115,8 @@ export default function AccountScreen() {
 
   const exploreAsGuest = () => {
     clearPasswords();
-    router.dismissTo('/');
+    router.dismissAll();
+    router.navigate('/');
   };
 
   return (
@@ -123,6 +124,7 @@ export default function AccountScreen() {
       <BloomScreen
         botanical
         insetTop={false}
+        insetHorizontal
         contentContainerStyle={styles.content}
         header={
           <View style={styles.header}>

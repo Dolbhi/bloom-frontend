@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import type { ReactNode } from 'react';
 import { Platform, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Text } from 'react-native-paper';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { colors } from '../theme/colors';
 import { displayTypography } from '../theme/typography';
 
@@ -26,6 +26,7 @@ type Props = (DefaultHeader | CustomHeader) & {
   botanical?: boolean;
   /** Set to false when an opaque stack header already applies the top inset. */
   insetTop?: boolean;
+  insetHorizontal?: boolean;
   contentContainerStyle?: StyleProp<ViewStyle>;
   children: ReactNode;
 };
@@ -42,6 +43,7 @@ export function BloomScreen({
   displayHeading = false,
   botanical = false,
   insetTop = true,
+  insetHorizontal = false,
   contentContainerStyle,
   children,
 }: Props) {
@@ -65,8 +67,12 @@ export function BloomScreen({
     </>
   );
 
+  const edges: Edge[] = [];
+  if (insetTop) edges.push('top');
+  if (insetHorizontal) edges.push('left', 'right');
+
   return (
-    <SafeAreaView style={styles.safe} edges={insetTop ? ['top'] : []}>
+    <SafeAreaView style={styles.safe} edges={edges}>
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[styles.container, botanical && styles.botanicalContainer, contentContainerStyle]}
