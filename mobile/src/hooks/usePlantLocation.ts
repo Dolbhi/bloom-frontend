@@ -7,6 +7,38 @@ import {
   type PlantLocation,
 } from '../types/location';
 
+const LOCATION_TIMEOUT_MS = 20_000;
+
+class LocationTimeoutError extends Error {
+  constructor() {
+    super('Location retrieval timed out.');
+    this.name = 'LocationTimeoutError';
+  }
+}
+
+async function withLocationTimeout<T>(
+  request: Promise<T>,
+): Promise<T> {
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+
+  try {
+    const timeout = new Promise<never>((_, reject) => {
+      timeoutId = setTimeout(() => {
+        reject(new LocationTimeoutError());
+      }, LOCATION_TIMEOUT_MS);
+    });
+
+    return await Promise.race([
+      request,
+      timeout,
+    ]);
+  } finally {
+    if (timeoutId !== undefined) {
+      clearTimeout(timeoutId);
+    }
+  }
+}
+
 export type LocationStatus =
   | 'idle'
   | 'requesting-permission'
@@ -57,6 +89,7 @@ export function usePlantLocation() {
 
         if (!servicesEnabled) {
           setStatus('services-disabled');
+
           setError(
             'Location services are turned off. Enable them in your device settings or select a location manually.',
           );
@@ -66,10 +99,11 @@ export function usePlantLocation() {
 
         setStatus('locating');
 
-        const position =
-          await Location.getCurrentPositionAsync({
+        const position = await withLocationTimeout(
+          Location.getCurrentPositionAsync({
             accuracy: Location.Accuracy.High,
-          });
+          }),
+        );
 
         const coordinates = {
           latitude: position.coords.latitude,
@@ -78,6 +112,7 @@ export function usePlantLocation() {
 
         if (!isValidCoordinates(coordinates)) {
           setStatus('error');
+
           setError(
             'The device returned an invalid location. Please try again or select a location manually.',
           );
@@ -101,10 +136,13 @@ export function usePlantLocation() {
         setStatus('success');
 
         return location;
-      } catch {
+      } catch (error) {
         setStatus('error');
+
         setError(
-          'Unable to retrieve your current location. Please try again or select a location manually.',
+          error instanceof LocationTimeoutError
+            ? 'Finding your location took too long. Try again in an open area or select a location manually.'
+            : 'Unable to retrieve your current location. Please try again or select a location manually.',
         );
 
         return null;

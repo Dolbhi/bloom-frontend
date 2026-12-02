@@ -11,6 +11,8 @@ import { ControlSize, Radii, Spacing } from '../../constants/theme';
 import { colors } from '../../theme/colors';
 import { displayTypography } from '../../theme/typography';
 import { monthNames, type MonthName as Month } from '../../utils/calendar';
+import { LocationPicker } from '../../components/LocationPicker';
+import type { PlantLocation } from '../../types/location';
 
 type WindowEnd = 'start' | 'end';
 const cameraAvailable = Platform.OS === 'android' || Platform.OS === 'ios';
@@ -95,6 +97,8 @@ export default function SubmitScreen() {
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [location, setLocation] = useState('');
+  const [confirmedLocation, setConfirmedLocation] =
+    useState<PlantLocation | null>(null);
   const [startMonth, setStartMonth] = useState<Month | null>(null);
   const [endMonth, setEndMonth] = useState<Month | null>(null);
   const [openMonthSelector, setOpenMonthSelector] = useState<WindowEnd | null>(null);
@@ -106,7 +110,8 @@ export default function SubmitScreen() {
   const [feedback, setFeedback] = useState<'missing' | 'ready' | null>(null);
   const missingPhoto = !imageUri;
   const missingName = !name.trim();
-  const missingLocation = !location.trim();
+  const missingLocation =
+    !location.trim() && confirmedLocation === null;
   const incompleteWindow = (startMonth === null) !== (endMonth === null);
   const windowSummary = describeWindow(startMonth, endMonth);
 
@@ -146,6 +151,13 @@ export default function SubmitScreen() {
   const removePhoto = () => {
     setImageUri(null);
     setPhotoError('');
+    setFeedback(null);
+  };
+
+  const handleLocationChange = (
+    selected: PlantLocation | null,
+  ) => {
+    setConfirmedLocation(selected);
     setFeedback(null);
   };
 
@@ -218,15 +230,34 @@ export default function SubmitScreen() {
             help="If you aren’t sure, enter “Unknown plant”."
             errorMessage={attempted && missingName ? 'Enter a plant name or “Unknown plant”.' : undefined}
           />
-          <Field
-            label="Location"
-            required
-            value={location}
-            onChangeText={(value) => { setLocation(value); setFeedback(null); }}
-            placeholder="Park, suburb or coordinates"
-            help="Enter the location where you saw the plant."
-            errorMessage={attempted && missingLocation ? 'Enter the sighting location.' : undefined}
-          />
+          <View style={styles.field}>
+            <LocationPicker
+              value={confirmedLocation}
+              onChange={handleLocationChange}
+            />
+
+            <Field
+              label="Location description"
+              value={location}
+              onChangeText={(value) => {
+                setLocation(value);
+                setFeedback(null);
+              }}
+              placeholder="Park, suburb or street"
+              help="Describe where you saw the plant. A description can be used instead of selecting a map location."
+            />
+            {attempted && missingLocation && (
+              <Text
+                accessibilityRole="alert"
+                accessibilityLiveRegion="polite"
+                style={styles.error}
+              >
+                Confirm a map location or enter a location
+                description.
+              </Text>
+            )}
+          </View>
+
           <View style={styles.field}>
             <Text style={styles.label}>Blooming window (optional)</Text>
             <Text style={styles.caption}>Choose both months, or leave both as Not sure. Windows use Southern Hemisphere months.</Text>
