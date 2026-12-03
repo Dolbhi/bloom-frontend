@@ -45,7 +45,8 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit --incremental false",
-    "typecheck:strict": "tsc --noEmit --incremental false --noUnusedLocals --noUnusedParameters"
+    "typecheck:strict": "tsc --noEmit --incremental false --noUnusedLocals --noUnusedParameters",
+    "test:submission": "tsc --project tsconfig.submission-tests.json && node --test tests/submissionValidation.test.cjs"
   },
   "private": true
 }
