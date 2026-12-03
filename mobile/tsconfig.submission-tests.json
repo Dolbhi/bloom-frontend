@@ -20,7 +20,11 @@
   "include": [
     "src/types/submission.ts",
     "src/utils/submissionValidation.ts",
-    "../shared/constants.ts"
+    "src/api/submissionApi.ts",
+    "src/api/mockSubmissionApi.ts",
+    "src/api/httpSubmissionApi.ts",
+    "../shared/constants.ts",
+    "../mocks/submissions.ts"
   ],
   "exclude": [
     "node_modules",

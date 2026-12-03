@@ -46,7 +46,7 @@
     "lint": "expo lint",
     "typecheck": "tsc --noEmit --incremental false",
     "typecheck:strict": "tsc --noEmit --incremental false --noUnusedLocals --noUnusedParameters",
-    "test:submission": "tsc --project tsconfig.submission-tests.json && node --test tests/submissionValidation.test.cjs"
+    "test:submission": "tsc --project tsconfig.submission-tests.json && node --test tests/submissionValidation.test.cjs tests/mockSubmissionApi.test.cjs tests/httpSubmissionApi.test.cjs"
   },
   "private": true
 }
