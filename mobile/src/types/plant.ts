@@ -1,21 +1,87 @@
+
 import type { ImageSourcePropType } from 'react-native';
 
-export type PlantCategory = 'Trees' | 'Flowers' | 'Shrubs';
-export type PollenLevel = 'Low' | 'Moderate' | 'High';
 
-// Shared UI model. Replace only the API adapter when the backend contract arrives.
+// ============================================================
+// Plant categories and pollen types
+// ============================================================
+
+export type PlantCategory =
+  | 'Trees'
+  | 'Flowers'
+  | 'Shrubs';
+
+export type PollenLevel =
+  | 'Low'
+  | 'Moderate'
+  | 'High';
+
+
+// ============================================================
+// Community submission information
+// ============================================================
+
+export interface PlantSubmission {
+  id: string;
+  contributorName: string;
+  submittedAt: string | null;
+  photoUrl: string | null;
+  thumbnailUrl: string | null;
+  bloomStart: string | null;
+  bloomEnd: string | null;
+}
+
+
+// ============================================================
+// Bloom prediction information
+// ============================================================
+
+export interface BloomPrediction {
+  summary: string;
+  start: string | null;
+  end: string | null;
+  basedOn: number | null;
+  status: string;
+}
+
+
+// ============================================================
+// Shared plant UI model
+// ============================================================
+
 export type Plant = {
   id: string;
   name: string;
   scientificName: string;
   category: PlantCategory;
+
   location: string;
-  distanceKm: number; // illustrative until location services/backend are connected
+
+  // Illustrative until geographic distance
+  // calculations are connected.
+  distanceKm: number;
+
   photo: ImageSourcePropType;
-  bloomMonths: number[]; // 1 = January, 12 = December
+
+  // January = 1, December = 12.
+  bloomMonths: number[];
+
   bloomWindow: string;
   bloomStatus: string;
-  pollenLevel: PollenLevel; // illustrative, not a health forecast
+
+  // Illustrative until verified pollen
+  // information is available.
+  pollenLevel: PollenLevel;
+
   description: string;
   contributorNote: string;
+
+  // Additional backend detail information.
+  submissions?: PlantSubmission[];
+
+  submissionCount?: number;
+
+  prediction?: BloomPrediction | null;
+
+  hasRealPhoto?: boolean;
 };
