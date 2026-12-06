@@ -1,13 +1,14 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
 import { Image, StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
-import { BloomButton } from '../components/BloomButton';
-import { BloomLogo } from '../components/BloomLogo';
-import { BloomScreen } from '../components/BloomScreen';
-import { Radii, Spacing } from '../constants/theme';
-import { mockPlants } from '../data/mockPlants';
-import { colors } from '../theme/colors';
-import { displayTypography } from '../theme/typography';
+import { BloomButton } from '@/components/BloomButton';
+import { BloomLogo } from '@/components/BloomLogo';
+import { BloomScreen } from '@/components/BloomScreen';
+import { Radii, Spacing } from '@/constants/theme';
+import { mockPlants } from '@/data/mockPlants';
+import { colors } from '@/theme/colors';
+import { displayTypography } from '@/theme/typography';
 
 const queue = [
   { id: '1', plantId: 'cherry-blossom', title: 'Cherry Blossom', location: 'Carlton Gardens', contributor: 'Example contributor', confidence: 'Needs review', note: 'Sample review note: Spring bloom window was added by a community member.' },
@@ -19,6 +20,8 @@ type Decision = 'Approved in demo' | 'Changes requested in demo';
 export default function ReviewScreen() {
   const [decisions, setDecisions] = useState<Partial<Record<string, Decision>>>({});
 
+  useFocusEffect(useCallback(() => () => setDecisions({}), []));
+
   const decide = (id: string, choice: Decision) => {
     setDecisions((previous) => previous[id] === choice ? previous : { ...previous, [id]: choice });
   };
@@ -27,6 +30,7 @@ export default function ReviewScreen() {
     <BloomScreen
       botanical
       insetTop={false}
+      insetHorizontal
       contentContainerStyle={styles.content}
       header={
         <View style={styles.header}>

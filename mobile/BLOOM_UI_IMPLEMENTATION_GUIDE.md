@@ -6,7 +6,7 @@ The Expo app in this repository implements Discovery, Plant Details, Seasons, Pl
 
 | Path | Responsibility |
 | --- | --- |
-| [src/app](src/app) | Expo Router screens and layouts. Five bottom tabs contain the main flow. Plant Details is nested under Discovery, while Account and Community Review use the root stack. |
+| [src/app](src/app) | Expo Router screens and layouts. Five bottom tabs contain the main flow. Plant Details is nested under Discovery, while Account and Community Review are nested under Profile at `/profile/account` and `/profile/review`. |
 | [src/components](src/components) | Reusable Bloom presentation and controls. |
 | [src/hooks](src/hooks) | Shared plant-list request lifecycle. |
 | [src/utils](src/utils) | Shared calendar metadata. |
@@ -53,7 +53,7 @@ The Expo app in this repository implements Discovery, Plant Details, Seasons, Pl
 
 The [mobile README](README.md#local-data-and-previews) lists `dev-bloom-button`, `dev-bloom-inputs`, `dev-bloom-plant-card`, and `dev-bloom-status`. They are guarded by `__DEV__` and contain a production redirect to Discovery. Runtime verification of that redirect is still pending.
 
-The current frontend uses local plant discovery, fixture photos, an illustrative map, and example pollen notices. Sighting previews do not upload or persist submissions. Account validates demonstration input locally, Profile is a guest view, and Community Review decisions remain in local state. No backend connection has been verified. Map backend responses into the existing UI model at the adapter boundary once the team has agreed on the API contract.
+The current frontend uses local plant discovery, fixture photos, an illustrative map, and example pollen notices. Sighting previews do not upload or persist submissions. Account validates demonstration input locally, Profile is a guest view, and Community Review decisions remain in local state and reset when leaving the screen. No backend connection has been verified. Map backend responses into the existing UI model at the adapter boundary once the team has agreed on the API contract.
 
 ## Contributing
 
