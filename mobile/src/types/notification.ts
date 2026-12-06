@@ -1,24 +1,42 @@
-/**
- * Provisional UI model for in-app and push notifications.
- *
- * The backend notification and device endpoints are not described in
- * CONTRACT.md yet, so these shapes are deliberately UI-facing. Replace them
- * with generated API types once the contract publishes the exact responses.
- */
-export type NotificationKind = 'bloom' | 'pollen' | 'community' | 'system';
+export type NotificationKind = 'bloom_alert' | 'hay_fever_alert' | 'system';
 
+export type NotificationData = Record<string, unknown>;
+
+/** Raw notification response as returned by the backend API. */
+export type NotificationDto = {
+  id: string;
+  kind: NotificationKind;
+  title: string;
+  body: string;
+  data: NotificationData;
+  created_at: string;
+  expires_at: string;
+  read_at: string | null;
+  dismissed_at: string | null;
+  is_read: boolean;
+};
+
+/** Notification fields normalized for the app's display components. */
 export type BloomNotification = {
   id: string;
   kind: NotificationKind;
   title: string;
   body: string;
-  /** ISO 8601 UTC timestamp, matching the contract timestamp convention. */
-  receivedAt: string;
-  read: boolean;
-  dismissed: boolean;
+  data: NotificationData;
+  createdAt: string;
+  expiresAt: string;
+  readAt: string | null;
+  dismissedAt: string | null;
+  isRead: boolean;
 };
 
 export type NotificationDevice = {
   token: string;
-  platform: 'ios' | 'android' | 'web';
+  platform: 'ios' | 'android';
+};
+
+export type NotificationDeviceResponse = NotificationDevice & {
+  id: string;
+  created_at: string;
+  updated_at: string;
 };

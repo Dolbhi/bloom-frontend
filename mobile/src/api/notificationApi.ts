@@ -1,33 +1,88 @@
-import type { BloomNotification, NotificationDevice } from '../types/notification';
+import { getApiBaseUrl, type AuthenticatedRequest } from './httpClient';
+import type {
+  BloomNotification,
+  NotificationDevice,
+  NotificationDeviceResponse,
+  NotificationDto,
+} from '../types/notification';
 
-/**
- * The UI depends on this interface, not fetch() or backend-specific responses.
- *
- * Intentionally not connected to any UI action yet. The backend endpoints
- * (POST/DELETE /devices/, GET /notifications/, POST /notifications/{id}/read/,
- * POST /notifications/{id}/dismiss/) are not covered by CONTRACT.md, so this
- * adapter must stay unimplemented until their shapes are agreed.
- */
-export interface NotificationApi {
-  listNotifications(): Promise<BloomNotification[]>;
-  registerDevice(device: NotificationDevice): Promise<void>;
-  unregisterDevice(token: string): Promise<void>;
-  markNotificationRead(id: string): Promise<void>;
-  dismissNotification(id: string): Promise<void>;
+type NotificationPage = {
+  next: string | null;
+  previous: string | null;
+  results: NotificationDto[];
+};
+
+function toBloomNotification(notification: NotificationDto): BloomNotification {
+  return {
+    id: notification.id,
+    kind: notification.kind,
+    title: notification.title,
+    body: notification.body,
+    data: notification.data,
+    createdAt: notification.created_at,
+    expiresAt: notification.expires_at,
+    readAt: notification.read_at,
+    dismissedAt: notification.dismissed_at,
+    isRead: notification.is_read,
+  };
 }
 
-const notImplemented = (operation: string) => {
-  throw new Error(`NotificationApi.${operation} is not implemented yet.`);
-};
+function cursorFromNextPage(next: string): string {
+  let cursor: string | null;
+  try {
+    cursor = new URL(next, getApiBaseUrl()).searchParams.get('cursor');
+  } catch {
+    throw new Error('The notifications response contained an invalid pagination link.');
+  }
+  if (!cursor) throw new Error('The notifications response omitted its pagination cursor.');
+  return cursor;
+}
 
-const unconfiguredNotificationApi: NotificationApi = {
-  listNotifications: async () => notImplemented('listNotifications'),
-  registerDevice: async () => notImplemented('registerDevice'),
-  unregisterDevice: async () => notImplemented('unregisterDevice'),
-  markNotificationRead: async () => notImplemented('markNotificationRead'),
-  dismissNotification: async () => notImplemented('dismissNotification'),
-};
+export function createNotificationApi(request: AuthenticatedRequest) {
+  return {
+    async listNotifications(): Promise<BloomNotification[]> {
+      const notifications: BloomNotification[] = [];
+      const seenCursors = new Set<string>();
+      let cursor: string | undefined;
 
-// TODO (backend integration): implement against the agreed notification and
-// device endpoints. Change just this export when the API is ready.
-export const notificationApi: NotificationApi = unconfiguredNotificationApi;
+      while (true) {
+        const query = new URLSearchParams({ limit: '50' });
+        if (cursor) query.set('cursor', cursor);
+
+        const page = await request<NotificationPage>(`/notifications/?${query.toString()}`);
+        notifications.push(...page.results.map(toBloomNotification));
+        if (!page.next) return notifications;
+
+        cursor = cursorFromNextPage(page.next);
+        if (seenCursors.has(cursor)) {
+          throw new Error('The notifications response repeated a pagination cursor.');
+        }
+        seenCursors.add(cursor);
+      }
+    },
+
+    async registerDevice(device: NotificationDevice): Promise<NotificationDeviceResponse> {
+      return request<NotificationDeviceResponse>('/devices/', { method: 'POST', body: device });
+    },
+
+    async unregisterDevice(deviceId: string): Promise<void> {
+      await request<void>(`/devices/${encodeURIComponent(deviceId)}/`, { method: 'DELETE' });
+    },
+
+    async markNotificationRead(id: string): Promise<BloomNotification> {
+      const notification = await request<NotificationDto>(
+        `/notifications/${encodeURIComponent(id)}/read/`,
+        { method: 'POST' },
+      );
+      return toBloomNotification(notification);
+    },
+
+    async dismissNotification(id: string): Promise<BloomNotification> {
+      const notification = await request<NotificationDto>(
+        `/notifications/${encodeURIComponent(id)}/dismiss/`,
+        { method: 'POST' },
+      );
+      return toBloomNotification(notification);
+    },
+  };
+}

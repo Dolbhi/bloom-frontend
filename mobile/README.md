@@ -10,7 +10,15 @@ This is an [Expo](https://expo.dev) project created with [`create-expo-app`](htt
    npm install
    ```
 
-2. Start the app
+2. Configure the backend URL by copying `.env.example` to `.env.local` and replacing the example host:
+
+   ```text
+   EXPO_PUBLIC_API_BASE_URL=https://your-backend.onrender.com/api/v1
+   ```
+
+   The mobile app uses the backend login, refresh, logout, and notification endpoints. Refresh tokens are stored in Expo SecureStore on iOS and Android. Web sessions are memory-only.
+
+3. Start the app
 
    ```bash
    npx expo start
