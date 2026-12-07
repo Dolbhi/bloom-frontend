@@ -115,3 +115,5 @@ The eight planned frontend screens are implemented. The sequence below applies t
 - BLOOM_Component_Building_Guide.pdf
 Use their semantic aliasing, Flex Layout, component naming and design-to-code principles. If available locally, inspect them when needed. Their sample visual values and package suggestions are not automatic replacements for the verified Bloom baseline.
 
+## API contract
+CONTRACT.md holds the HTTP API contract between the Expo (React Native) frontend and the Django REST backend. Reference this file when tapping into the backend and database.

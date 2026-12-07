@@ -1,0 +1,129 @@
+import { StyleSheet, View } from 'react-native';
+import { Text } from 'react-native-paper';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import { router } from 'expo-router';
+import { BloomButton } from '@/components/BloomButton';
+import { BloomLogo } from '@/components/BloomLogo';
+import { BloomScreen } from '@/components/BloomScreen';
+import { Radii, Spacing } from '@/constants/theme';
+import { colors } from '@/theme/colors';
+import { displayTypography } from '@/theme/typography';
+import { useAuth } from '@/context/AuthContext';
+
+export default function ProfileScreen() {
+  const { status, user, signOut } = useAuth();
+  const guest = status !== 'authenticated';
+
+  return (
+    <BloomScreen
+      botanical
+      contentContainerStyle={styles.content}
+      header={
+        <View style={styles.header}>
+          <BloomLogo />
+          <View style={styles.identity}>
+            <View style={styles.avatar} aria-hidden>
+              <MaterialCommunityIcons
+                name={guest ? 'account-outline' : 'account'}
+                size={32}
+                color={colors.leafGreen}
+              />
+            </View>
+            <View style={styles.identityCopy}>
+              <Text accessibilityRole="header" style={displayTypography.screenHeading}>Your profile</Text>
+              <Text style={styles.guest}>
+                {status === 'loading' ? 'Loading' : guest ? 'Guest' : user?.display_name || user?.email}
+              </Text>
+            </View>
+          </View>
+          <Text style={styles.body}>
+            {guest
+              ? 'Sign in or create an account to submit and manage your sightings.'
+              : `Reputation ${user?.reputation ?? 0} · ${user?.role ?? 'user'}`}
+          </Text>
+        </View>
+      }
+    >
+      <View style={styles.sections}>
+        <View style={styles.card}>
+          <Text accessibilityRole="header" style={styles.cardHeading}>Account</Text>
+          <Text style={styles.body}>
+            {guest
+              ? 'Sign in or create a verified Bloom account.'
+              : user?.is_email_verified
+                ? 'Your account is signed in and email verified.'
+                : 'Your account is signed in, but email verification is required before verified write actions.'}
+          </Text>
+          {guest ? (
+            <BloomButton label="Sign in or create account" width="100%" onPress={() => router.push('/profile/account')} />
+          ) : (
+            <BloomButton variant="secondary" label="Sign out" width="100%" onPress={() => void signOut()} />
+          )}
+        </View>
+
+        <View style={styles.section}>
+          <Text accessibilityRole="header" style={displayTypography.sectionHeading}>Your sightings</Text>
+          <View style={styles.card}>
+            <Text style={styles.cardHeading}>
+              {guest ? 'No saved sightings' : `${user?.submissions?.results.length ?? 0} recent sightings`}
+            </Text>
+            <Text style={styles.body}>
+              {guest
+                ? 'Sign in to submit a sighting and view your own submissions.'
+                : 'Recent submissions are available from your account data.'}
+            </Text>
+            <BloomButton variant="secondary" label="Submit a sighting" width="100%" onPress={() => router.navigate('/submit')} />
+          </View>
+        </View>
+
+        <View style={styles.section}>
+          <Text accessibilityRole="header" style={displayTypography.sectionHeading}>Community</Text>
+          <View style={styles.card}>
+            <Text style={styles.cardHeading}>Review contributions</Text>
+            <Text style={styles.body}>
+              {user?.can_moderate
+                ? 'Open the moderation queue for reports and plant edits.'
+                : 'Moderation access is limited to users with the configured moderator eligibility or role.'}
+            </Text>
+            <BloomButton
+              variant="secondary"
+              label="Open moderation queue"
+              width="100%"
+              disabled={!user?.can_moderate}
+              onPress={() => router.push('/profile/review')}
+            />
+          </View>
+        </View>
+      </View>
+    </BloomScreen>
+  );
+}
+
+const styles = StyleSheet.create({
+  content: { paddingTop: Spacing.three, paddingBottom: Spacing.five },
+  header: { gap: Spacing.twelve },
+  identity: { flexDirection: 'row', alignItems: 'center', gap: Spacing.twelve, marginTop: Spacing.two },
+  avatar: {
+    width: 64,
+    height: 64,
+    flexShrink: 0,
+    borderRadius: 32,
+    backgroundColor: colors.paleGreen,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  identityCopy: { flex: 1, minWidth: 0, gap: Spacing.one },
+  guest: { color: colors.leafGreen, fontFamily: 'NotoSans_700Bold', fontSize: 14, lineHeight: 20 },
+  sections: { gap: Spacing.four, marginTop: Spacing.four },
+  section: { gap: Spacing.twelve },
+  card: {
+    backgroundColor: colors.white,
+    borderColor: colors.border,
+    borderWidth: 1,
+    borderRadius: Radii[24],
+    padding: Spacing.three,
+    gap: Spacing.twelve,
+  },
+  cardHeading: { color: colors.deepPlum, fontFamily: 'NotoSans_700Bold', fontSize: 17, lineHeight: 24 },
+  body: { color: colors.deepPlum, fontSize: 16, lineHeight: 24 },
+});

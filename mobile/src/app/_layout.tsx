@@ -4,7 +4,7 @@ import { PaperProvider } from 'react-native-paper';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts, NotoSans_400Regular, NotoSans_700Bold } from '@expo-google-fonts/noto-sans';
 import { bloomTheme } from '../theme/theme';
-import { colors } from '../theme/colors';
+import { AuthProvider } from '../context/AuthContext';
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
@@ -18,12 +18,12 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <PaperProvider theme={bloomTheme}>
-        <StatusBar style="dark" />
-        <Stack screenOptions={{ headerShown: false }}>
-          <Stack.Screen name="(tabs)" />
-          <Stack.Screen name="account" options={{ headerShown: true, title: 'Account', headerTintColor: colors.purple, headerStyle: { backgroundColor: colors.petalWhite } }} />
-          <Stack.Screen name="review" options={{ headerShown: true, title: 'Community review', headerTintColor: colors.purple, headerStyle: { backgroundColor: colors.petalWhite } }} />
-        </Stack>
+        <AuthProvider>
+          <StatusBar style="dark" />
+          <Stack screenOptions={{ headerShown: false }}>
+            <Stack.Screen name="(tabs)" />
+          </Stack>
+        </AuthProvider>
       </PaperProvider>
     </SafeAreaProvider>
   );
