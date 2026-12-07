@@ -1,4 +1,6 @@
 
+import { useState } from 'react';
+
 import {
   StyleSheet,
   View,
@@ -13,6 +15,10 @@ import {
 } from './BloomButton';
 
 import {
+  SelectedPlantDrawer,
+} from './SelectedPlantDrawer';
+
+import {
   colors,
 } from '../theme/colors';
 
@@ -20,15 +26,23 @@ import type {
   DiscoveryMapProps,
 } from '../types/map';
 
+import {
+  getMapBloomStatus,
+} from '../utils/mapPresentation';
+
 
 // ============================================================
-// Browser-compatible sighting list
+// Browser-compatible Discovery sighting list
 // ============================================================
 
 export function DiscoveryMap({
   pins,
   onOpenPlant,
 }: DiscoveryMapProps) {
+
+  const [selectedPinId, setSelectedPinId] =
+    useState<string | null>(null);
+
   return (
     <View style={styles.container}>
 
@@ -48,49 +62,101 @@ export function DiscoveryMap({
         </Text>
       )}
 
-      {pins.map((pin) => (
-        <View
-          key={pin.id}
-          style={styles.card}
-        >
-          <Text style={styles.heading}>
-            {pin.plant.common_name}
-          </Text>
 
-          <Text style={styles.body}>
-            Latitude: {pin.lat.toFixed(5)}
-          </Text>
+      {/* ======================================================
+          Available sighting cards
+          ====================================================== */}
 
-          <Text style={styles.body}>
-            Longitude: {pin.lng.toFixed(5)}
-          </Text>
+      {pins.map((pin) => {
+        const presentation =
+          getMapBloomStatus(
+            pin.bloom_status,
+          );
 
-          <Text style={styles.body}>
-            {
-              pin.bloom_status === 'blooming_now'
-                ? 'Estimated to be flowering'
-                : pin.bloom_status === 'not_blooming'
-                  ? 'Outside estimated flowering period'
-                  : 'Flowering status unavailable'
-            }
-          </Text>
+        const selected =
+          selectedPinId === pin.id;
 
-          <BloomButton
-            label="Plant details"
+        return (
+          <View
+            key={pin.id}
+            style={styles.card}
+          >
 
-            accessibilityLabel={
-              `View ${pin.plant.common_name} details`
-            }
+            <Text style={styles.heading}>
+              {pin.plant.common_name}
+            </Text>
 
-            variant="secondary"
-            width="100%"
+            <Text style={styles.body}>
+              Latitude: {pin.lat.toFixed(5)}
+            </Text>
 
-            onPress={() => {
-              onOpenPlant(pin.plant.id);
-            }}
-          />
-        </View>
-      ))}
+            <Text style={styles.body}>
+              Longitude: {pin.lng.toFixed(5)}
+            </Text>
+
+            <Text
+              style={[
+                styles.status,
+                {
+                  color:
+                    presentation.color,
+                },
+              ]}
+            >
+              {presentation.label}
+            </Text>
+
+
+            {/* Single sighting selection */}
+
+            {selected ? (
+              <SelectedPlantDrawer
+                key={pin.id}
+
+                pin={pin}
+
+                onClose={() => {
+                  setSelectedPinId(null);
+                }}
+
+                onOpenPlant={onOpenPlant}
+              />
+            ) : (
+              <>
+                <BloomButton
+                  label="View sighting"
+
+                  accessibilityLabel={
+                    `View ${pin.plant.common_name} sighting`
+                  }
+
+                  width="100%"
+
+                  onPress={() => {
+                    setSelectedPinId(pin.id);
+                  }}
+                />
+
+                <BloomButton
+                  label="Plant details"
+
+                  accessibilityLabel={
+                    `View ${pin.plant.common_name} details`
+                  }
+
+                  variant="secondary"
+                  width="100%"
+
+                  onPress={() => {
+                    onOpenPlant(pin.plant.id);
+                  }}
+                />
+              </>
+            )}
+
+          </View>
+        );
+      })}
 
     </View>
   );
@@ -131,6 +197,12 @@ const styles = StyleSheet.create({
   body: {
     color: colors.deepPlum,
     fontFamily: 'NotoSans_400Regular',
+    fontSize: 15,
+    lineHeight: 23,
+  },
+
+  status: {
+    fontFamily: 'NotoSans_700Bold',
     fontSize: 15,
     lineHeight: 23,
   },
