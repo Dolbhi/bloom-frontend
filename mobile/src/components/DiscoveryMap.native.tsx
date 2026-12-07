@@ -13,7 +13,7 @@ import { BloomPollenWarning } from './BloomPollenWarning';
 import { BloomSearchField } from './BloomSearchField';
 import { MapBottomSheet } from './MapBottomSheet';
 import { PlantTile } from './PlantTile';
-import { SelectedPlantDrawer } from './SelectedPlantDrawer';
+import { PlantDetailsContent } from './PlantDetailsContent';
 
 import { Radii, Spacing } from '../constants/theme';
 import { colors } from '../theme/colors';
@@ -525,14 +525,14 @@ export function DiscoveryMap({
         onExpandedChange={setSheetExpanded}
       >
         {selectedPin ? (
-          <SelectedPlantDrawer
+          <PlantDetailsContent
             key={selectedPin.id}
-            pin={selectedPin}
+            id={selectedPin.plant.id}
+            embedded
             onClose={() => {
               setSelectedPinId(null);
               setSheetExpanded(hasActiveSearch);
             }}
-            onOpenPlant={onOpenPlant}
           />
         ) : overlappingPins.length > 0 ? (
           renderOverlappingSheet()
