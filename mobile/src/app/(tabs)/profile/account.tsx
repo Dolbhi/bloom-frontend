@@ -214,6 +214,16 @@ export default function AccountScreen() {
               onChangeText={(value) => { setPassword(value); setFeedback(null); }}
               onToggle={() => setPasswordVisible((current) => !current)}
             />
+            {!registering && (
+              <Pressable
+                accessibilityRole="link"
+                accessibilityLabel="Forgot password?"
+                onPress={() => router.push('/forgot-password')}
+                style={styles.forgotPassword}
+              >
+                <Text style={styles.forgotPasswordLabel}>Forgot password?</Text>
+              </Pressable>
+            )}
             {registering && (
               <PasswordField
                 label="Confirm password"
@@ -299,6 +309,8 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   error: { color: colors.pollenText, fontFamily: 'NotoSans_700Bold', fontSize: 14, lineHeight: 21 },
+  forgotPassword: { alignSelf: 'flex-start', minHeight: ControlSize.minimumTouch, justifyContent: 'center' },
+  forgotPasswordLabel: { color: colors.purple, fontFamily: 'NotoSans_700Bold', fontSize: 15, lineHeight: 21 },
   feedback: { color: colors.leafGreen, fontSize: 14, lineHeight: 22, marginTop: Spacing.three },
   body: { color: colors.deepPlum, fontSize: 16, lineHeight: 24 },
   helper: { color: colors.leafGreen, fontSize: 14, lineHeight: 22 },

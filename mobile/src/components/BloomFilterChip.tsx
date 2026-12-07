@@ -15,10 +15,12 @@ export type BloomFilterChipProps = {
 };
 
 const treatments = {
-  unselected: { background: colors.white, border: colors.leafGreen, text: colors.deepPlum, borderWidth: 1, fontSize: 16 },
-  tinted: { background: colors.palePurple, border: colors.purple, text: colors.purple, borderWidth: 2, fontSize: 15 },
-  solid: { background: colors.purple, border: colors.purple, text: colors.white, borderWidth: 1.5, fontSize: 16 },
+  unselected: { background: colors.white, border: colors.leafGreen, text: colors.deepPlum, borderWidth: 1 },
+  tinted: { background: colors.palePurple, border: colors.purple, text: colors.purple, borderWidth: 2 },
+  solid: { background: colors.purple, border: colors.purple, text: colors.white, borderWidth: 1.5 },
 } as const;
+
+const DEFAULT_LABEL_FONT_SIZE = 16;
 
 export function BloomFilterChip({
   label,
@@ -31,7 +33,8 @@ export function BloomFilterChip({
 }: BloomFilterChipProps) {
   const [focused, setFocused] = useState(false);
   const treatment = treatments[selected ? selectedTreatment : 'unselected'];
-  const fontSize = labelFontSize ?? treatment.fontSize;
+  const fontSize = labelFontSize ?? DEFAULT_LABEL_FONT_SIZE;
+  const horizontalPadding = Spacing.twelve + treatments.unselected.borderWidth - treatment.borderWidth;
 
   return (
     <Pressable
@@ -48,6 +51,7 @@ export function BloomFilterChip({
           backgroundColor: treatment.background,
           borderColor: treatment.border,
           borderWidth: treatment.borderWidth,
+          paddingHorizontal: horizontalPadding,
         },
         !disabled && pressed && styles.pressed,
         !disabled && focused && styles.focused,

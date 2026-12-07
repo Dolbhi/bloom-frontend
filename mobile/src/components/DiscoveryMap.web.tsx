@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
-import { Keyboard, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { Text } from 'react-native-paper';
+import { Keyboard, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Dialog, Portal, Text } from 'react-native-paper';
 import { router } from 'expo-router';
 
 import { BloomButton } from './BloomButton';
 import { BloomFilterChip } from './BloomFilterChip';
+import { BloomFilterPanel } from './BloomFilterPanel';
 import { BloomPollenWarning } from './BloomPollenWarning';
 import { BloomSearchField } from './BloomSearchField';
 import { MapBottomSheet } from './MapBottomSheet';
@@ -13,6 +14,13 @@ import { PlantTile } from './PlantTile';
 import { Radii, Spacing } from '../constants/theme';
 import { colors } from '../theme/colors';
 import type { DiscoveryMapProps } from '../types/map';
+import {
+  bloomStatusMatchesFilters,
+  emptyBloomFilters,
+  hasActiveBloomFilters,
+  plantMatchesBloomFilters,
+  type BloomFilterValues,
+} from '../types/filters';
 
 type SearchMethod = 'plants' | 'locations';
 
@@ -29,14 +37,29 @@ export function DiscoveryMap({
   const [query, setQuery] = useState('');
   const [searchMethod, setSearchMethod] = useState<SearchMethod>('plants');
   const [expanded, setExpanded] = useState(false);
+  const [filters, setFilters] = useState<BloomFilterValues>(emptyBloomFilters);
+  const [filterDialogVisible, setFilterDialogVisible] = useState(false);
   const { height } = useWindowDimensions();
 
   const searchQuery = query.trim().toLowerCase();
+  const activeFilters = hasActiveBloomFilters(filters);
   const filteredPlants = useMemo(
     () => searchMethod === 'plants' && searchQuery
-      ? plants.filter((plant) => `${plant.name} ${plant.scientificName}`.toLowerCase().includes(searchQuery))
+      ? plants.filter((plant) =>
+        plantMatchesBloomFilters(plant, filters) &&
+        `${plant.name} ${plant.scientificName}`.toLowerCase().includes(searchQuery),
+      )
       : [],
-    [plants, searchMethod, searchQuery],
+    [plants, filters, searchMethod, searchQuery],
+  );
+  const filteredPins = useMemo(
+    () => pins.filter((pin) => {
+      const plant = plants.find((candidate) => candidate.id === pin.plant.id);
+      return plant
+        ? plantMatchesBloomFilters(plant, filters)
+        : bloomStatusMatchesFilters(pin.bloom_status, filters);
+    }),
+    [pins, plants, filters],
   );
   const collapsedHeight = Math.min(180, Math.max(120, height * 0.2));
   const expandedHeight = Math.max(collapsedHeight + 60, Math.min(height * 0.78, 680));
@@ -63,7 +86,7 @@ export function DiscoveryMap({
     return (
       <View style={styles.mapSummary}>
         <Text style={styles.body}>
-          {pins.length} {pins.length === 1 ? 'sighting' : 'sightings'} in the loaded map area
+          {filteredPins.length} {filteredPins.length === 1 ? 'sighting' : 'sightings'} in the loaded map area
         </Text>
         {truncated && (
           <BloomPollenWarning
@@ -105,6 +128,11 @@ export function DiscoveryMap({
               selected={searchMethod === 'locations'}
               selectedTreatment="solid"
               onPress={() => changeSearchMethod('locations')}
+            />
+            <BloomFilterChip
+              label={activeFilters ? 'Filters · On' : 'Filters'}
+              selected={activeFilters}
+              onPress={() => setFilterDialogVisible(true)}
             />
           </View>
         </View>
@@ -189,6 +217,28 @@ export function DiscoveryMap({
           </>
         )}
       </MapBottomSheet>
+
+      <Portal>
+        <Dialog visible={filterDialogVisible} onDismiss={() => setFilterDialogVisible(false)}>
+          <Dialog.Title>Filter plants</Dialog.Title>
+          <Dialog.Content>
+            <ScrollView
+              style={styles.filterScroll}
+              contentContainerStyle={styles.filterScrollContent}
+              nestedScrollEnabled
+              showsVerticalScrollIndicator
+            >
+              <BloomFilterPanel
+                value={filters}
+                onChange={setFilters}
+                showTitle={false}
+                onClear={() => setFilters(emptyBloomFilters)}
+                onApply={() => setFilterDialogVisible(false)}
+              />
+            </ScrollView>
+          </Dialog.Content>
+        </Dialog>
+      </Portal>
     </View>
   );
 }
@@ -238,6 +288,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   searchMethods: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  filterScroll: { maxHeight: 420 },
+  filterScrollContent: { paddingBottom: Spacing.two },
   legend: {
     flexDirection: 'row',
     flexWrap: 'wrap',

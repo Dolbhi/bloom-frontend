@@ -139,6 +139,17 @@ export async function signup(email: string, password: string, displayName: strin
   return result.user;
 }
 
+export type PasswordResetResponse = {
+  message: string;
+};
+
+export async function requestPasswordReset(email: string): Promise<PasswordResetResponse> {
+  return authRequest<PasswordResetResponse>('/auth/password-reset/', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  }, false);
+}
+
 export async function signOut(): Promise<void> {
   const refresh = await getRefreshToken();
   if (refresh && accessToken) {
@@ -165,3 +176,22 @@ export async function updateDisplayName(displayName: string): Promise<User> {
     body: JSON.stringify({ display_name: displayName }),
   });
 }
+
+export async function updateEmail(email: string): Promise<User> {
+  return authRequest<User>('/users/me/', {
+    method: 'PATCH',
+    body: JSON.stringify({ email }),
+  });
+}
+
+export async function updatePersonalDetails(details: {
+  display_name?: string;
+  email?: string;
+}): Promise<User> {
+  return authRequest<User>('/users/me/', {
+    method: 'PATCH',
+    body: JSON.stringify(details),
+  });
+}
+
+

@@ -11,6 +11,7 @@ export type BloomButtonProps = {
   disabled?: boolean;
   accessibilityLabel?: string;
   width?: DimensionValue;
+  borderRadius?: number;
 };
 
 export function BloomButton({
@@ -20,6 +21,7 @@ export function BloomButton({
   disabled = false,
   accessibilityLabel = label,
   width = 240,
+  borderRadius = Radii[16],
 }: BloomButtonProps) {
   const [focused, setFocused] = useState(false);
   const secondary = variant === 'secondary';
@@ -38,7 +40,7 @@ export function BloomButton({
       onBlur={Platform.OS === 'web' ? () => setFocused(false) : undefined}
       style={({ pressed }) => [
         styles.button,
-        { width, backgroundColor },
+        { width, backgroundColor, borderRadius },
         secondary && { borderWidth: 2, borderColor },
         !disabled && pressed && styles.pressed,
         !disabled && focused && styles.focused,

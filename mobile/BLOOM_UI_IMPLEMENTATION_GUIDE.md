@@ -6,7 +6,7 @@ The Expo app in this repository implements Discovery, Plant Details, Seasons, Pl
 
 | Path | Responsibility |
 | --- | --- |
-| [src/app](src/app) | Expo Router screens and layouts. Five bottom tabs contain the main flow. Plant Details is nested under Discovery, while Account and Community Review are nested under Profile at `/profile/account` and `/profile/review`. |
+| [src/app](src/app) | Expo Router screens and layouts. Five bottom tabs contain the main flow. Plant Details is nested under Discovery, while Account, Settings and Community Review are nested under Profile at `/profile/account`, `/profile/settings` and `/profile/review`. |
 | [src/components](src/components) | Reusable Bloom presentation and controls. |
 | [src/hooks](src/hooks) | Shared plant-list request lifecycle. |
 | [src/utils](src/utils) | Shared calendar metadata. |
@@ -24,6 +24,7 @@ The Expo app in this repository implements Discovery, Plant Details, Seasons, Pl
 | `BloomBottomNavigation` | Renders equal-width tabs from Expo Router’s `BottomTabBarProps`. Uses route descriptors, navigation events, and supplied left, right, and bottom insets. |
 | `BloomButton` | Takes `label` and `onPress`. Supports primary and secondary variants, disabled state, optional width, and an accessible label. |
 | `BloomFilterChip` | Controlled chip with `label`, `selected`, and `onPress`. Accepts tinted or solid selected treatments, disabled state, an accessible label, and optional label font size. |
+| `BloomFilterPanel` | Controlled filter panel for plant type, bloom status, season months (multi-select), distance, and allergy risk. Accepts optional option lists, clear and apply callbacks, a title, and disabled state. |
 | `BloomIndicator` | Displays `bloom`, `pollenLow`, or `pollenHigh` with an optional label override. Used by the status preview. |
 | `BloomLogo` | Displays the approved flower and lowercase wordmark. It takes no props and exposes one accessible name. |
 | `BloomPollenWarning` | Informational block with a `title` and `body`. The caller supplies the sample wording. |
@@ -51,7 +52,7 @@ The Expo app in this repository implements Discovery, Plant Details, Seasons, Pl
 
 ## Development previews and integration boundaries
 
-The [mobile README](README.md#local-data-and-previews) lists `dev-bloom-button`, `dev-bloom-inputs`, `dev-bloom-plant-card`, and `dev-bloom-status`. They are guarded by `__DEV__` and contain a production redirect to Discovery. Runtime verification of that redirect is still pending.
+The [mobile README](README.md#local-data-and-previews) lists `dev-bloom-button`, `dev-bloom-inputs`, `dev-bloom-filter-panel`, `dev-bloom-plant-card`, and `dev-bloom-status`. They are guarded by `__DEV__` and contain a production redirect to Discovery. Runtime verification of that redirect is still pending.
 
 The current frontend uses local plant discovery, fixture photos, an illustrative map, and example pollen notices. Sighting previews do not upload or persist submissions. Account validates demonstration input locally, Profile is a guest view, and Community Review decisions remain in local state and reset when leaving the screen. No backend connection has been verified. Map backend responses into the existing UI model at the adapter boundary once the team has agreed on the API contract.
 

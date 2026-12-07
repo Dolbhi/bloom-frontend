@@ -16,6 +16,7 @@ export default function ProfileStackLayout() {
     >
       <Stack.Screen name="index" options={{ headerShown: false }} />
       <Stack.Screen name="account" options={{ title: 'Account' }} />
+      <Stack.Screen name="settings" options={{ title: 'Settings' }} />
       <Stack.Screen name="review" options={{ title: 'Community review' }} />
     </Stack>
   );

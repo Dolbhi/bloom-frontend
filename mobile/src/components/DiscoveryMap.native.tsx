@@ -1,14 +1,15 @@
 import * as Location from 'expo-location';
 import { router } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Keyboard, Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
-import { Text } from 'react-native-paper';
+import { Dialog, Portal, Text } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { LocationGeocodedAddress } from 'expo-location';
 
 import { BloomButton } from './BloomButton';
 import { BloomFilterChip } from './BloomFilterChip';
+import { BloomFilterPanel } from './BloomFilterPanel';
 import { BloomPollenWarning } from './BloomPollenWarning';
 import { BloomSearchField } from './BloomSearchField';
 import { MapBottomSheet } from './MapBottomSheet';
@@ -18,6 +19,13 @@ import { PlantDetailsContent } from './PlantDetailsContent';
 import { Radii, Spacing } from '../constants/theme';
 import { colors } from '../theme/colors';
 import type { PlantSightingLocation } from '../types/plant';
+import {
+  bloomStatusMatchesFilters,
+  emptyBloomFilters,
+  hasActiveBloomFilters,
+  plantMatchesBloomFilters,
+  type BloomFilterValues,
+} from '../types/filters';
 import {
   DEFAULT_DISCOVERY_REGION,
   regionForMapFocus,
@@ -91,23 +99,31 @@ export function DiscoveryMap({
   const [locationCandidates, setLocationCandidates] = useState<LocationCandidate[]>([]);
   const [locationBusy, setLocationBusy] = useState(false);
   const [locationMessage, setLocationMessage] = useState<string | null>(null);
+  const [filters, setFilters] = useState<BloomFilterValues>(emptyBloomFilters);
+  const [filterDialogVisible, setFilterDialogVisible] = useState(false);
 
   const searchQuery = query.trim().toLowerCase();
   const hasActiveSearch = searchQuery.length > 0;
+  const activeFilters = hasActiveBloomFilters(filters);
   const selectedPin = pins.find((pin) => pin.id === selectedPinId);
   const filteredPlants = searchMethod === 'plants' && hasActiveSearch
     ? plants.filter((plant) =>
+      plantMatchesBloomFilters(plant, filters) &&
       `${plant.name} ${plant.scientificName}`.toLowerCase().includes(searchQuery),
     )
     : [];
-  const filteredPins = searchMethod === 'plants' && hasActiveSearch
-    ? pins.filter((pin) => {
-      const plant = plants.find((candidate) => candidate.id === pin.plant.id);
-      return `${pin.plant.common_name} ${plant?.scientificName ?? ''}`
+  const filteredPins = pins.filter((pin) => {
+    const plant = plants.find((candidate) => candidate.id === pin.plant.id);
+    if (searchMethod === 'plants' && hasActiveSearch) {
+      const matchesSearch = `${pin.plant.common_name} ${plant?.scientificName ?? ''}`
         .toLowerCase()
         .includes(searchQuery);
-    })
-    : pins;
+      if (!matchesSearch) return false;
+    }
+    return plant
+      ? plantMatchesBloomFilters(plant, filters)
+      : bloomStatusMatchesFilters(pin.bloom_status, filters);
+  });
   const overlappingPins = filteredPins.filter((pin) => overlappingIds.includes(pin.id));
   const collapsedHeight = Math.min(180, Math.max(120, windowHeight * 0.2));
   const expandedHeight = Math.max(
@@ -115,21 +131,7 @@ export function DiscoveryMap({
     Math.min(windowHeight * 0.78, 680),
   );
 
-  const markers = useMemo(
-    () => {
-      const activeQuery = query.trim().toLowerCase();
-      const markerPins = searchMethod === 'plants' && activeQuery
-        ? pins.filter((pin) => {
-          const plant = plants.find((candidate) => candidate.id === pin.plant.id);
-          return `${pin.plant.common_name} ${plant?.scientificName ?? ''}`
-            .toLowerCase()
-            .includes(activeQuery);
-        })
-        : pins;
-      return clusterMapPins(markerPins, region, mapSize.width, mapSize.height);
-    },
-    [mapSize.height, mapSize.width, pins, plants, query, region, searchMethod],
-  );
+  const markers = clusterMapPins(filteredPins, region, mapSize.width, mapSize.height);
 
   useEffect(() => {
     mounted.current = true;
@@ -578,6 +580,12 @@ export function DiscoveryMap({
               disabled={locationBusy}
               onPress={() => changeSearchMethod('locations')}
             />
+            <BloomFilterChip
+              label={activeFilters ? 'Filters · On' : 'Filters'}
+              selected={activeFilters}
+              disabled={locationBusy}
+              onPress={() => setFilterDialogVisible(true)}
+            />
           </View>
         </View>
 
@@ -629,6 +637,28 @@ export function DiscoveryMap({
           renderDefaultSheet()
         )}
       </MapBottomSheet>
+
+      <Portal>
+        <Dialog visible={filterDialogVisible} onDismiss={() => setFilterDialogVisible(false)}>
+          <Dialog.Title>Filter plants</Dialog.Title>
+          <Dialog.Content>
+            <ScrollView
+              style={styles.filterScroll}
+              contentContainerStyle={styles.filterScrollContent}
+              nestedScrollEnabled
+              showsVerticalScrollIndicator
+            >
+              <BloomFilterPanel
+                value={filters}
+                onChange={setFilters}
+                showTitle={false}
+                onClear={() => setFilters(emptyBloomFilters)}
+                onApply={() => setFilterDialogVisible(false)}
+              />
+            </ScrollView>
+          </Dialog.Content>
+        </Dialog>
+      </Portal>
     </View>
   );
 }
@@ -683,6 +713,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: Spacing.two,
+  },
+  filterScroll: {
+    maxHeight: 420,
+  },
+  filterScrollContent: {
+    paddingBottom: Spacing.two,
   },
   legend: {
     flexDirection: 'row',
