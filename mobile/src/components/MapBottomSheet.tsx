@@ -27,6 +27,7 @@ export function MapBottomSheet({
   onExpandedChange,
 }: MapBottomSheetProps) {
   const [height] = useState(() => new Animated.Value(collapsedHeight));
+  const [isAtTop, setIsAtTop] = useState(true);
 
   useEffect(() => {
     Animated.spring(height, {
@@ -53,6 +54,10 @@ export function MapBottomSheet({
         height.setValue(Math.min(expandedHeight, Math.max(collapsedHeight, nextHeight)));
       },
       onPanResponderRelease: (_event, gesture) => {
+        if (!expanded) {
+          onExpandedChange(gesture.dy < -5 || gesture.vy < -0.3);
+          return;
+        }
         const projectedHeight = dragStartHeight - gesture.dy - gesture.vy * 100;
         onExpandedChange(projectedHeight >= (collapsedHeight + expandedHeight) / 2);
       },
@@ -61,6 +66,35 @@ export function MapBottomSheet({
       },
     });
   }, [collapsedHeight, expanded, expandedHeight, height, onExpandedChange]);
+
+  const contentGesture = useMemo(() => {
+    let dragStartHeight = collapsedHeight;
+    const panResponder = PanResponder.create({
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponderCapture: (_event, gesture) => (
+        expanded
+          ? isAtTop && gesture.dy > 5
+          : gesture.dy < -5
+      ),
+      onPanResponderGrant: () => {
+        height.stopAnimation((currentHeight) => {
+          dragStartHeight = currentHeight;
+        });
+      },
+      onPanResponderMove: (_event, gesture) => {
+        const nextHeight = dragStartHeight - gesture.dy;
+        height.setValue(Math.min(expandedHeight, Math.max(collapsedHeight, nextHeight)));
+      },
+      onPanResponderRelease: (_event, gesture) => {
+        const projectedHeight = dragStartHeight - gesture.dy - gesture.vy * 100;
+        onExpandedChange(projectedHeight >= (collapsedHeight + expandedHeight) / 2);
+      },
+      onPanResponderTerminate: () => onExpandedChange(expanded),
+    });
+    return {
+      panHandlers: panResponder.panHandlers,
+    };
+  }, [collapsedHeight, expanded, expandedHeight, height, isAtTop, onExpandedChange]);
 
   return (
     <Animated.View style={[styles.sheet, { height }]}>
@@ -75,15 +109,23 @@ export function MapBottomSheet({
           <View style={styles.handle} />
         </Pressable>
       </View>
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.content}
-        nestedScrollEnabled
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
-        {children}
-      </ScrollView>
+      <View style={styles.scrollRegion} {...contentGesture.panHandlers}>
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={styles.content}
+          nestedScrollEnabled
+          keyboardShouldPersistTaps="handled"
+          onScroll={(event) => {
+            const nextIsAtTop = event.nativeEvent.contentOffset.y <= 1;
+            setIsAtTop((current) => current === nextIsAtTop ? current : nextIsAtTop);
+          }}
+          scrollEventThrottle={16}
+          scrollEnabled={expanded}
+          showsVerticalScrollIndicator={false}
+        >
+          {children}
+        </ScrollView>
+      </View>
     </Animated.View>
   );
 }
@@ -119,6 +161,7 @@ const styles = StyleSheet.create({
     borderRadius: Radii[8],
     backgroundColor: colors.border,
   },
+  scrollRegion: { flex: 1 },
   scroll: { flex: 1 },
   content: {
     paddingHorizontal: Spacing.three,

@@ -5,6 +5,7 @@ import { Keyboard, Platform, StyleSheet, View, useWindowDimensions } from 'react
 import MapView, { Marker } from 'react-native-maps';
 import { Text } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { LocationGeocodedAddress } from 'expo-location';
 
 import { BloomButton } from './BloomButton';
 import { BloomFilterChip } from './BloomFilterChip';
@@ -22,7 +23,25 @@ import { clusterMapPins, type SightingCluster } from '../utils/mapClustering';
 import { getMapBloomStatus } from '../utils/mapPresentation';
 
 type SearchMethod = 'plants' | 'locations';
-type LocationCandidate = { latitude: number; longitude: number };
+type LocationCandidate = { latitude: number; longitude: number; name: string };
+
+function getLocationName(address: LocationGeocodedAddress | undefined, fallback: string) {
+  if (!address) return fallback;
+  const street = [address.streetNumber, address.street].filter(Boolean).join(' ');
+  const parts = [
+    address.name,
+    street,
+    address.district,
+    address.city,
+    address.subregion,
+    address.region,
+    address.country,
+  ].filter((part): part is string => Boolean(part?.trim()));
+  const uniqueParts = parts.filter((part, index) =>
+    parts.findIndex((candidate) => candidate.toLowerCase() === part.toLowerCase()) === index,
+  );
+  return uniqueParts.join(', ') || fallback;
+}
 
 export function DiscoveryMap({
   pins,
@@ -112,11 +131,12 @@ export function DiscoveryMap({
     clearLocationSearch();
     setSelectedPinId(null);
     setOverlappingIds([]);
-    setSheetExpanded(value.trim().length > 0);
+    setSheetExpanded(false);
   }
 
   function changeSearchMethod(method: SearchMethod) {
     if (locationBusy) return;
+    Keyboard.dismiss();
     setSearchMethod(method);
     setQuery('');
     clearLocationSearch();
@@ -155,7 +175,7 @@ export function DiscoveryMap({
 
       const matches = await Location.geocodeAsync(address);
       if (!mounted.current) return;
-      const unique = new Map<string, LocationCandidate>();
+      const unique = new Map<string, Omit<LocationCandidate, 'name'>>();
       for (const match of matches) {
         const { latitude, longitude } = match;
         if (
@@ -170,7 +190,15 @@ export function DiscoveryMap({
         if (!unique.has(key)) unique.set(key, { latitude, longitude });
       }
 
-      const candidates = Array.from(unique.values()).slice(0, 5);
+      const candidates: LocationCandidate[] = [];
+      for (const candidate of Array.from(unique.values()).slice(0, 5)) {
+        const addresses = await Location.reverseGeocodeAsync(candidate);
+        if (!mounted.current) return;
+        candidates.push({
+          ...candidate,
+          name: getLocationName(addresses[0], address),
+        });
+      }
       setLocationCandidates(candidates);
       if (candidates.length === 0) {
         setLocationMessage('No location found. Try adding the suburb, state or country.');
@@ -196,9 +224,8 @@ export function DiscoveryMap({
       latitudeDelta: 0.06,
       longitudeDelta: 0.06,
     }, 400);
-    setLocationCandidates([]);
-    setLocationMessage('Map moved to selected match. Check the location on the map.');
-    setSheetExpanded(true);
+    setLocationMessage(`Map moved to ${candidate.name}.`);
+    setSheetExpanded(false);
   }
 
   function resetMap() {
@@ -304,28 +331,22 @@ export function DiscoveryMap({
 
     return (
       <View style={styles.locationResults}>
-        <Text style={styles.body}>
-          Search a suburb, park or street to move the map. This uses your device&apos;s location service, not your current GPS position.
-        </Text>
-        <BloomButton
-          label={locationBusy ? 'Searching locations…' : 'Find location'}
-          width="100%"
-          disabled={locationBusy || query.trim().length < 3}
-          onPress={() => { void searchLocation(); }}
-        />
+        {locationBusy && (
+          <Text accessibilityLiveRegion="polite" style={styles.body}>Searching locations…</Text>
+        )}
         {locationMessage && (
           <Text accessibilityLiveRegion="polite" style={styles.body}>{locationMessage}</Text>
         )}
-        {locationCandidates.map((candidate, index) => (
+        {locationCandidates.map((candidate) => (
           <BloomButton
             key={`${candidate.latitude},${candidate.longitude}`}
-            label={`Match ${index + 1}: ${candidate.latitude.toFixed(4)}, ${candidate.longitude.toFixed(4)}`}
+            label={candidate.name}
+            accessibilityLabel={`Move map to ${candidate.name}`}
             variant="secondary"
             width="100%"
             onPress={() => selectLocation(candidate)}
           />
         ))}
-        {renderMapStatus()}
       </View>
     );
   }
@@ -408,6 +429,7 @@ export function DiscoveryMap({
           ref={mapRef}
           style={styles.map}
           initialRegion={DEFAULT_DISCOVERY_REGION}
+          onPress={() => Keyboard.dismiss()}
           onRegionChangeComplete={handleRegionChange}
           scrollEnabled
           zoomEnabled
@@ -461,7 +483,6 @@ export function DiscoveryMap({
             onChangeText={changeQuery}
             onSubmit={() => {
               if (searchMethod === 'locations') void searchLocation();
-              else setSheetExpanded(true);
             }}
             placeholder={searchMethod === 'plants' ? 'Search plants by name' : 'Search a park or street'}
             accessibilityLabel={searchMethod === 'plants' ? 'Search plants' : 'Search locations'}
@@ -522,7 +543,7 @@ export function DiscoveryMap({
                 {searchMethod === 'plants' ? 'PLANT RESULTS' : 'LOCATION SEARCH'}
               </Text>
               <Text accessibilityRole="header" style={styles.sheetTitle}>
-                {searchMethod === 'plants' ? `Results for “${query.trim()}”` : 'Find a map location'}
+                {searchMethod === 'plants' ? `Results for “${query.trim()}”` : `Matches for “${query.trim()}”`}
               </Text>
             </View>
             {renderSearchResults()}

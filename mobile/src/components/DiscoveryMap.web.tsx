@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text } from 'react-native-paper';
 import { router } from 'expo-router';
 
@@ -42,6 +42,7 @@ export function DiscoveryMap({
   const expandedHeight = Math.max(collapsedHeight + 60, Math.min(height * 0.78, 680));
 
   function changeSearchMethod(method: SearchMethod) {
+    Keyboard.dismiss();
     setSearchMethod(method);
     setQuery('');
     setExpanded(false);
@@ -77,10 +78,10 @@ export function DiscoveryMap({
 
   return (
     <View style={styles.screen}>
-      <View style={styles.mapPreview}>
+      <Pressable onPress={Keyboard.dismiss} style={styles.mapPreview}>
         <Text style={styles.mapTitle}>Interactive map available on mobile</Text>
         <Text style={styles.body}>Browse plant search results below or open Bloom on your phone to explore sightings on the map.</Text>
-      </View>
+      </Pressable>
 
       <View style={styles.topOverlay}>
         <View style={styles.searchCard}>
@@ -88,9 +89,7 @@ export function DiscoveryMap({
             value={query}
             onChangeText={(value) => {
               setQuery(value);
-              if (value.trim()) setExpanded(true);
             }}
-            onSubmit={() => setExpanded(true)}
             placeholder={searchMethod === 'plants' ? 'Search plants by name' : 'Search a park or street'}
             accessibilityLabel={searchMethod === 'plants' ? 'Search plants' : 'Search locations'}
           />
