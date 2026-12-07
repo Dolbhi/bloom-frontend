@@ -31,6 +31,25 @@ export interface MapPin {
   thumbnail_url: string | null;
 }
 
+export interface MapFocusTarget {
+  latitude: number;
+  longitude: number;
+  plantId?: string;
+  submissionId?: string;
+  requestId: string;
+}
+
+export function regionForMapFocus(
+  target: Pick<MapFocusTarget, 'latitude' | 'longitude'>,
+): MapRegion {
+  return {
+    latitude: target.latitude,
+    longitude: target.longitude,
+    latitudeDelta: 0.025,
+    longitudeDelta: 0.025,
+  };
+}
+
 export interface MapPinsResponse {
   count: number;
   truncated: boolean;
@@ -50,6 +69,7 @@ export interface DiscoveryMapProps {
   onRetryMap: () => void;
   onRegionChange: (region: MapRegion) => void;
   onOpenPlant: (plantId: string) => void;
+  focusTarget?: MapFocusTarget;
 }
 
 export const DEFAULT_DISCOVERY_REGION: MapRegion = {

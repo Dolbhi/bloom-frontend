@@ -12,7 +12,7 @@ import { PlantLocationMap } from '@/components/PlantLocationMap';
 import { ControlSize, Radii, Spacing } from '@/constants/theme';
 import { colors } from '@/theme/colors';
 import { displayTypography } from '@/theme/typography';
-import type { Plant, PlantSubmission } from '@/types/plant';
+import type { Plant, PlantSightingLocation, PlantSubmission } from '@/types/plant';
 import { calendarMonths } from '@/utils/calendar';
 import { formatMapDate } from '@/utils/mapPresentation';
 
@@ -153,10 +153,12 @@ export function PlantDetailsContent({
   id,
   embedded = false,
   onClose,
+  onLocationPress,
 }: {
   id: string;
   embedded?: boolean;
   onClose?: () => void;
+  onLocationPress?: (location: PlantSightingLocation) => void;
 }) {
   const { fontScale } = useWindowDimensions();
 
@@ -176,6 +178,24 @@ export function PlantDetailsContent({
     } else {
       router.back();
     }
+  }
+
+  function openLocationOnMap(location: PlantSightingLocation) {
+    if (onLocationPress) {
+      onLocationPress(location);
+      return;
+    }
+
+    router.navigate({
+      pathname: '/(tabs)/(map)',
+      params: {
+        focusLatitude: String(location.latitude),
+        focusLongitude: String(location.longitude),
+        focusPlantId: id,
+        focusSubmissionId: location.submissionId,
+        focusRequest: String(Date.now()),
+      },
+    });
   }
 
   // ----------------------------------------------------------
@@ -576,7 +596,10 @@ export function PlantDetailsContent({
         <Text accessibilityRole="header" style={styles.sectionTitle}>
           Where to find it
         </Text>
-        <PlantLocationMap locations={plant.locations} />
+        <PlantLocationMap
+          locations={plant.locations}
+          onMarkerPress={openLocationOnMap}
+        />
         <Text style={styles.helper}>
           Locations are recorded community sightings, not guaranteed current flowering locations.
         </Text>

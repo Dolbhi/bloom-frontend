@@ -17,8 +17,15 @@ import { PlantDetailsContent } from './PlantDetailsContent';
 
 import { Radii, Spacing } from '../constants/theme';
 import { colors } from '../theme/colors';
-import type { DiscoveryMapProps, MapPin, MapRegion } from '../types/map';
-import { DEFAULT_DISCOVERY_REGION } from '../types/map';
+import type { PlantSightingLocation } from '../types/plant';
+import {
+  DEFAULT_DISCOVERY_REGION,
+  regionForMapFocus,
+  type DiscoveryMapProps,
+  type MapFocusTarget,
+  type MapPin,
+  type MapRegion,
+} from '../types/map';
 import { clusterMapPins, type SightingCluster } from '../utils/mapClustering';
 import { getMapBloomStatus } from '../utils/mapPresentation';
 
@@ -43,6 +50,14 @@ function getLocationName(address: LocationGeocodedAddress | undefined, fallback:
   return uniqueParts.join(', ') || fallback;
 }
 
+function findFocusedPin(pins: MapPin[], target: MapFocusTarget) {
+  return pins.find((pin) => pin.id === target.submissionId) ?? pins.find((pin) =>
+    (!target.plantId || pin.plant.id === target.plantId) &&
+    Math.abs(pin.lat - target.latitude) <= 0.00005 &&
+    Math.abs(pin.lng - target.longitude) <= 0.00005,
+  );
+}
+
 export function DiscoveryMap({
   pins,
   plants,
@@ -53,14 +68,20 @@ export function DiscoveryMap({
   onRetryMap,
   onRegionChange,
   onOpenPlant,
+  focusTarget,
 }: DiscoveryMapProps) {
   const mapRef = useRef<MapView>(null);
   const locationPending = useRef(false);
   const mounted = useRef(false);
+  const lastFocusRequest = useRef<string | null>(null);
+  const pendingMapFocus = useRef<MapFocusTarget | null>(null);
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
 
-  const [region, setRegion] = useState<MapRegion>(DEFAULT_DISCOVERY_REGION);
+  const [region, setRegion] = useState<MapRegion>(() =>
+    focusTarget ? regionForMapFocus(focusTarget) : DEFAULT_DISCOVERY_REGION,
+  );
+  const [mapReady, setMapReady] = useState(false);
   const [mapSize, setMapSize] = useState({ width: 0, height: 0 });
   const [query, setQuery] = useState('');
   const [searchMethod, setSearchMethod] = useState<SearchMethod>('plants');
@@ -114,6 +135,30 @@ export function DiscoveryMap({
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
+
+  useEffect(() => {
+    if (!focusTarget || !mapReady || lastFocusRequest.current === focusTarget.requestId) return;
+    lastFocusRequest.current = focusTarget.requestId;
+    pendingMapFocus.current = focusTarget;
+    setQuery('');
+    setSearchMethod('plants');
+    setSelectedPinId(null);
+    setOverlappingIds([]);
+    setSheetExpanded(false);
+    setLocationCandidates([]);
+    setLocationMessage(null);
+    mapRef.current?.animateToRegion(regionForMapFocus(focusTarget), 400);
+  }, [focusTarget, mapReady]);
+
+  useEffect(() => {
+    const target = pendingMapFocus.current;
+    if (!target || !mapReady || mapStatus !== 'success') return;
+    const pin = findFocusedPin(pins, target);
+    if (!pin) return;
+    pendingMapFocus.current = null;
+    setSelectedPinId(pin.id);
+    setSheetExpanded(true);
+  }, [focusTarget, mapReady, mapStatus, pins]);
 
   function handleRegionChange(nextRegion: MapRegion) {
     setRegion(nextRegion);
@@ -242,6 +287,35 @@ export function DiscoveryMap({
     setOverlappingIds([]);
     setSelectedPinId(id);
     setSheetExpanded(true);
+  }
+
+  function focusMapOnSighting(location: PlantSightingLocation, plantId: string) {
+    Keyboard.dismiss();
+    const target: MapFocusTarget = {
+      latitude: location.latitude,
+      longitude: location.longitude,
+      plantId,
+      submissionId: location.submissionId,
+      requestId: `preview-${Date.now()}`,
+    };
+    pendingMapFocus.current = target;
+    setQuery('');
+    setSearchMethod('plants');
+    setSelectedPinId(null);
+    setOverlappingIds([]);
+    setLocationCandidates([]);
+    setLocationMessage(null);
+    setSheetExpanded(false);
+    mapRef.current?.animateToRegion(regionForMapFocus(target), 400);
+
+    if (mapStatus === 'success') {
+      const pin = findFocusedPin(pins, target);
+      if (pin) {
+        pendingMapFocus.current = null;
+        setSelectedPinId(pin.id);
+        setSheetExpanded(true);
+      }
+    }
   }
 
   function openCluster(cluster: SightingCluster) {
@@ -428,7 +502,8 @@ export function DiscoveryMap({
         <MapView
           ref={mapRef}
           style={styles.map}
-          initialRegion={DEFAULT_DISCOVERY_REGION}
+          initialRegion={focusTarget ? regionForMapFocus(focusTarget) : DEFAULT_DISCOVERY_REGION}
+          onMapReady={() => setMapReady(true)}
           onPress={() => Keyboard.dismiss()}
           onRegionChangeComplete={handleRegionChange}
           scrollEnabled
@@ -529,6 +604,7 @@ export function DiscoveryMap({
             key={selectedPin.id}
             id={selectedPin.plant.id}
             embedded
+            onLocationPress={(location) => focusMapOnSighting(location, selectedPin.plant.id)}
             onClose={() => {
               setSelectedPinId(null);
               setSheetExpanded(hasActiveSearch);
