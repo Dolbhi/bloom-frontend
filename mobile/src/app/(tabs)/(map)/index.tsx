@@ -1,7 +1,7 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { Button, Dialog, Portal, Text } from 'react-native-paper';
+import { Dialog, Portal, Text } from 'react-native-paper';
 import { router } from 'expo-router';
 import { BloomButton } from '../../../components/BloomButton';
 import { BloomFilterChip } from '../../../components/BloomFilterChip';
@@ -92,14 +92,12 @@ export default function DiscoveryScreen() {
               accessibilityLabel="Search plants or places"
             />
           </View>
-          <Button
-            mode="contained"
+          <BloomButton
+            label="Filters"
             onPress={() => setFilterDialogVisible(true)}
-            contentStyle={styles.filterButtonContent}
-            style={styles.filterButton}
-          >
-            Filters
-          </Button>
+            width={88}
+            borderRadius={24}
+          />
         </View>
         <View style={styles.chipRow}>
           {categories.map((item) => (
@@ -168,6 +166,7 @@ export default function DiscoveryScreen() {
               <BloomFilterPanel
                 value={filters}
                 onChange={setFilters}
+                showTitle={false}
                 onClear={() => setFilters(emptyBloomFilters)}
                 onApply={() => setFilterDialogVisible(false)}
               />
@@ -190,8 +189,6 @@ const styles = StyleSheet.create({
   fieldLabel: { marginTop: Spacing.four, marginBottom: Spacing.two, fontSize: 16, color: colors.leafGreen, fontFamily: 'NotoSans_700Bold' },
   searchRow: { flexDirection: 'row', gap: Spacing.two, alignItems: 'center' },
   searchField: { flex: 1, minWidth: 0 },
-  filterButton: { borderRadius: 24, maxWidth: '45%' },
-  filterButtonContent: { minHeight: 48 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 13 },
   pollenRow: { width: '100%', alignItems: 'flex-start' },
   mapSection: { marginTop: Spacing.four, gap: Spacing.twelve },

@@ -22,6 +22,7 @@ export type BloomFilterPanelProps = {
   distanceOptionsKm?: readonly number[];
   allergyRiskOptions?: readonly PollenLevel[];
   title?: string;
+  showTitle?: boolean;
   onClear?: () => void;
   onApply?: () => void;
   disabled?: boolean;
@@ -58,6 +59,7 @@ export function BloomFilterPanel({
   distanceOptionsKm = defaultDistanceOptionsKm,
   allergyRiskOptions = defaultAllergyRisks,
   title = 'Filter plants',
+  showTitle = true,
   onClear,
   onApply,
   disabled = false,
@@ -75,7 +77,7 @@ export function BloomFilterPanel({
 
   return (
     <View style={styles.panel}>
-      <Text accessibilityRole="header" style={styles.title}>{title}</Text>
+      {showTitle && <Text accessibilityRole="header" style={styles.title}>{title}</Text>}
 
       <FilterSection title="Plant type" hint="Select any">
         <BloomFilterChip
