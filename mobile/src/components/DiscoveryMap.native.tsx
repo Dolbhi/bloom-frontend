@@ -1,26 +1,9 @@
-
-import {
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
-
-import {
-  StyleSheet,
-  View,
-} from 'react-native';
-
-import MapView, {
-  Marker,
-} from 'react-native-maps';
-
-import {
-  Text,
-} from 'react-native-paper';
-
-import {
-  BloomButton,
-} from './BloomButton';
+import { useMemo, useRef, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import MapView, { Marker } from 'react-native-maps';
+import { Text } from 'react-native-paper';
+import { BloomButton } from './BloomButton';
+import { LocationSearch } from './LocationSearch.native';
 
 import {
   SelectedPlantDrawer,
@@ -127,6 +110,19 @@ export function DiscoveryMap({
   }
 
 
+  // Move to a user-selected geocoding result. The existing
+  // region-complete callback updates the sightings request.
+  function focusLocation(latitude: number, longitude: number) {
+    setSelectedPinId(null);
+    setOverlappingIds([]);
+    mapRef.current?.animateToRegion({
+      latitude,
+      longitude,
+      latitudeDelta: 0.06,
+      longitudeDelta: 0.06,
+    }, 400);
+  }
+
   // ==========================================================
   // Reset to Melbourne
   // ==========================================================
@@ -227,6 +223,8 @@ export function DiscoveryMap({
 
   return (
     <View style={styles.container}>
+
+      <LocationSearch onSelect={focusLocation} />
 
       <Text style={styles.instructions}>
         Move or zoom the map to discover plant

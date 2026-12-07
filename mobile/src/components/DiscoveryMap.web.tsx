@@ -1,4 +1,3 @@
-
 import { useState } from 'react';
 
 import {
@@ -53,6 +52,7 @@ export function DiscoveryMap({
       <Text style={styles.body}>
         Interactive Discovery maps are
         available in the mobile application.
+        Geographic location search is also mobile-only.
         Browse the available sightings below.
       </Text>
 

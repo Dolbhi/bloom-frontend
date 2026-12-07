@@ -1,4 +1,3 @@
-
 import MaterialCommunityIcons from
   '@expo/vector-icons/MaterialCommunityIcons';
 
@@ -254,7 +253,7 @@ export default function DiscoveryScreen() {
 
       <Text style={styles.helper}>
         Search by common or scientific name.
-        Street and park search is not yet available.
+        Use location search on mobile to explore another area.
       </Text>
 
 
