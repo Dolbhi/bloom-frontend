@@ -1,0 +1,168 @@
+
+import type {
+  MapBounds,
+  MapPin,
+  MapPinsResponse,
+} from '../types/map';
+
+import {
+  MAP_MAX_POINTS,
+} from '../../../shared/constants';
+
+import {
+  isValidUuidV4,
+} from '../utils/submissionValidation';
+
+
+// ============================================================
+// API configuration
+// ============================================================
+
+const API_URL =
+  process.env.EXPO_PUBLIC_API_URL?.trim();
+
+if (!API_URL) {
+  throw new Error(
+    'EXPO_PUBLIC_API_URL must be configured.',
+  );
+}
+
+const mapPinsUrl =
+  `${API_URL.replace(/\/+$/, '')}/map/pins/`;
+
+
+// ============================================================
+// Response validation
+// ============================================================
+
+function isMapPin(
+  value: unknown,
+): value is MapPin {
+  if (
+    typeof value !== 'object' ||
+    value === null
+  ) {
+    return false;
+  }
+
+  const pin = value as Partial<MapPin>;
+
+  return (
+    isValidUuidV4(pin.id) &&
+
+    typeof pin.lat === 'number' &&
+    Number.isFinite(pin.lat) &&
+    pin.lat >= -90 &&
+    pin.lat <= 90 &&
+
+    typeof pin.lng === 'number' &&
+    Number.isFinite(pin.lng) &&
+    pin.lng >= -180 &&
+    pin.lng <= 180 &&
+
+    typeof pin.plant === 'object' &&
+    pin.plant !== null &&
+
+    isValidUuidV4(pin.plant.id) &&
+
+    typeof pin.plant.common_name === 'string' &&
+    pin.plant.common_name.trim() !== '' &&
+
+    typeof pin.bloom_start === 'string' &&
+    typeof pin.bloom_end === 'string' &&
+    typeof pin.bloom_status === 'string' &&
+
+    (
+      pin.thumbnail_url === null ||
+      typeof pin.thumbnail_url === 'string'
+    )
+  );
+}
+
+
+// ============================================================
+// Retrieve public map sightings
+// ============================================================
+
+export async function getMapPins(
+  bounds: MapBounds,
+  signal?: AbortSignal,
+): Promise<MapPinsResponse> {
+  const {
+    west,
+    south,
+    east,
+    north,
+  } = bounds;
+
+  if (
+    ![west, south, east, north].every(
+      Number.isFinite,
+    ) ||
+
+    west < -180 ||
+    east > 180 ||
+
+    south < -90 ||
+    north > 90 ||
+
+    west >= east ||
+    south >= north
+  ) {
+    throw new Error(
+      'Invalid map boundaries.',
+    );
+  }
+
+  const bbox =
+    `${west},${south},${east},${north}`;
+
+  const response = await fetch(
+    `${mapPinsUrl}?bbox=${encodeURIComponent(bbox)}`,
+    { signal },
+  );
+
+  if (!response.ok) {
+    throw new Error(
+      `Map request failed (${response.status}).`,
+    );
+  }
+
+  const body: unknown =
+    await response.json();
+
+  if (
+    typeof body !== 'object' ||
+    body === null
+  ) {
+    throw new Error(
+      'Invalid map response.',
+    );
+  }
+
+  const result =
+    body as Partial<MapPinsResponse>;
+
+  if (
+    typeof result.count !== 'number' ||
+    !Number.isSafeInteger(result.count) ||
+    result.count < 0 ||
+
+    typeof result.truncated !== 'boolean' ||
+
+    !Array.isArray(result.results) ||
+    result.results.length > MAP_MAX_POINTS ||
+
+    !result.results.every(isMapPin)
+  ) {
+    throw new Error(
+      'Unexpected map response format.',
+    );
+  }
+
+  return {
+    count: result.count,
+    truncated: result.truncated,
+    results: result.results,
+  };
+}

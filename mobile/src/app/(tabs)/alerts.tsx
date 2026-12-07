@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Image, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Image, Linking, StyleSheet, View } from 'react-native';
 import { Button, Text } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -65,6 +65,22 @@ const demoAlerts: {
   },
 ];
 
+const externalResources = {
+  pollen: {
+    title: 'Melbourne Pollen',
+    url: 'https://www.melbournepollen.com.au/',
+  },
+  thunderstormAsthma: {
+    title: 'Victorian Department of Health',
+    url:
+      'https://www.health.vic.gov.au/' +
+      'environmental-health/' +
+      'epidemic-thunderstorm-asthma-risk-forecast',
+  },
+} as const;
+
+type ResourceKey = keyof typeof externalResources;
+
 const pollenColors: Record<PollenLevel, { color: string; backgroundColor: string }> = {
   Low: { color: colors.leafGreen, backgroundColor: colors.paleGreen },
   Moderate: { color: colors.deepPlum, backgroundColor: colors.palePurple },
@@ -118,7 +134,20 @@ export default function AlertsScreen() {
   const [loadingNotifications, setLoadingNotifications] = useState(false);
   const [notificationError, setNotificationError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [linkError, setLinkError] = useState('');
   const api = useMemo(() => createNotificationApi(requestNotifications), []);
+
+  const openResource = async (resource: ResourceKey) => {
+    setLinkError('');
+    const destination = externalResources[resource];
+    try {
+      await Linking.openURL(destination.url);
+    } catch {
+      setLinkError(
+        `Could not open ${destination.title}. Check your internet connection or try again later.`,
+      );
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -201,6 +230,56 @@ export default function AlertsScreen() {
           <Text accessibilityRole="header" style={displayTypography.sectionHeading}>Spring tree pollen</Text>
           <Text style={styles.body}>Illustrative spring outlook. Check a trusted local forecast for current pollen conditions.</Text>
           <Text style={styles.helper}>Live pollen readings and forecasts are unavailable in Bloom.</Text>
+        </View>
+
+        <View style={styles.alerts}>
+          <Text accessibilityRole="header" style={displayTypography.sectionHeading}>Trusted information</Text>
+
+          <View style={styles.card}>
+            <View style={styles.alertHeading}>
+              <MaterialCommunityIcons name="weather-windy" size={22} color={colors.leafGreen} aria-hidden />
+              <Text style={styles.eyebrow}>POLLEN FORECAST</Text>
+            </View>
+            <Text accessibilityRole="header" style={styles.cardTitle}>Check local pollen levels</Text>
+            <Text style={styles.body}>
+              Pollen conditions can change throughout the season. Check the latest regional forecast
+              before visiting gardens and parks.
+            </Text>
+            <Text style={styles.helper}>Source: Melbourne Pollen, University of Melbourne.</Text>
+            <BloomButton
+              label="View pollen forecast"
+              accessibilityLabel="Open Melbourne Pollen forecast in your browser"
+              width="100%"
+              onPress={() => { void openResource('pollen'); }}
+            />
+            <Text style={styles.helper}>Opens an external website. Internet access is required.</Text>
+          </View>
+
+          <View style={styles.card}>
+            <View style={styles.alertHeading}>
+              <MaterialCommunityIcons name="weather-lightning-rainy" size={22} color={colors.leafGreen} aria-hidden />
+              <Text style={styles.eyebrow}>HEALTH INFORMATION</Text>
+            </View>
+            <Text accessibilityRole="header" style={styles.cardTitle}>Thunderstorm asthma</Text>
+            <Text style={styles.body}>
+              Thunderstorm asthma risk is different from an ordinary pollen forecast. Consult the
+              Victorian Government’s dedicated risk information.
+            </Text>
+            <Text style={styles.helper}>Source: Victorian Department of Health.</Text>
+            <BloomButton
+              label="View asthma information"
+              accessibilityLabel="Open Victorian thunderstorm asthma information in your browser"
+              variant="secondary"
+              width="100%"
+              onPress={() => { void openResource('thunderstormAsthma'); }}
+            />
+          </View>
+
+          {linkError !== '' && (
+            <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>
+              {linkError}
+            </Text>
+          )}
         </View>
 
         <View style={styles.alerts}>

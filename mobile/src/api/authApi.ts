@@ -194,9 +194,4 @@ export async function updatePersonalDetails(details: {
   });
 }
 
-export async function requestPasswordReset(email: string): Promise<{ message: string }> {
-  return authRequest<{ message: string }>('/auth/password-reset/', {
-    method: 'POST',
-    body: JSON.stringify({ email }),
-  }, false);
-}
+

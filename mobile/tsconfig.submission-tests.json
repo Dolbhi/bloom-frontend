@@ -1,0 +1,33 @@
+﻿{
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": false,
+    "noEmitOnError": true,
+    "incremental": false,
+    "module": "Node16",
+    "moduleResolution": "Node16",
+    "target": "ES2022",
+    "rootDir": "..",
+    "outDir": "./.submission-test-build",
+    "declaration": false,
+    "sourceMap": false,
+    "skipLibCheck": true,
+    "types": [],
+    "paths": {
+      "@/*": ["./src/*"]
+    }
+  },
+  "include": [
+    "src/types/submission.ts",
+    "src/utils/submissionValidation.ts",
+    "src/api/submissionApi.ts",
+    "src/api/mockSubmissionApi.ts",
+    "src/api/httpSubmissionApi.ts",
+    "../shared/constants.ts",
+    "../mocks/submissions.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    ".submission-test-build"
+  ]
+}
