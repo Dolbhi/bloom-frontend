@@ -69,7 +69,7 @@ export function DiscoveryMap({
     })
     : pins;
   const overlappingPins = filteredPins.filter((pin) => overlappingIds.includes(pin.id));
-  const collapsedHeight = Math.min(280, Math.max(220, windowHeight * 0.38));
+  const collapsedHeight = Math.min(180, Math.max(120, windowHeight * 0.2));
   const expandedHeight = Math.max(
     collapsedHeight + 60,
     Math.min(windowHeight * 0.78, 680),

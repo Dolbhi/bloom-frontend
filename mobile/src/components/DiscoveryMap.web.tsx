@@ -38,7 +38,7 @@ export function DiscoveryMap({
       : [],
     [plants, searchMethod, searchQuery],
   );
-  const collapsedHeight = Math.min(280, Math.max(220, height * 0.38));
+  const collapsedHeight = Math.min(180, Math.max(120, height * 0.2));
   const expandedHeight = Math.max(collapsedHeight + 60, Math.min(height * 0.78, 680));
 
   function changeSearchMethod(method: SearchMethod) {
