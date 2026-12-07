@@ -1,4 +1,4 @@
-import { getApiBaseUrl, type AuthenticatedRequest } from './httpClient';
+import { apiBaseUrl } from './apiClient';
 import type {
   BloomNotification,
   NotificationDevice,
@@ -11,6 +11,11 @@ type NotificationPage = {
   previous: string | null;
   results: NotificationDto[];
 };
+
+export type AuthenticatedRequest = <T>(
+  path: string,
+  options?: { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: unknown },
+) => Promise<T>;
 
 function toBloomNotification(notification: NotificationDto): BloomNotification {
   return {
@@ -30,7 +35,7 @@ function toBloomNotification(notification: NotificationDto): BloomNotification {
 function cursorFromNextPage(next: string): string {
   let cursor: string | null;
   try {
-    cursor = new URL(next, getApiBaseUrl()).searchParams.get('cursor');
+    cursor = new URL(next, apiBaseUrl).searchParams.get('cursor');
   } catch {
     throw new Error('The notifications response contained an invalid pagination link.');
   }
