@@ -1,10 +1,11 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useMemo, useState } from 'react';
-import { StyleSheet, View, useWindowDimensions } from 'react-native';
-import { Button, Checkbox, Dialog, Portal, Text } from 'react-native-paper';
+import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Button, Dialog, Portal, Text } from 'react-native-paper';
 import { router } from 'expo-router';
 import { BloomButton } from '../../../components/BloomButton';
 import { BloomFilterChip } from '../../../components/BloomFilterChip';
+import { BloomFilterPanel } from '../../../components/BloomFilterPanel';
 import { BloomLogo } from '../../../components/BloomLogo';
 import { BloomPollenWarning } from '../../../components/BloomPollenWarning';
 import { BloomScreen } from '../../../components/BloomScreen';
@@ -15,6 +16,7 @@ import { Spacing } from '../../../constants/theme';
 import { usePlantList } from '../../../hooks/usePlantList';
 import { colors } from '../../../theme/colors';
 import { displayTypography } from '../../../theme/typography';
+import { emptyBloomFilters, type BloomFilterValues } from '../../../types/filters';
 import type { PlantCategory } from '../../../types/plant';
 
 type CategoryFilter = 'All' | PlantCategory;
@@ -23,15 +25,35 @@ const categories: CategoryFilter[] = ['All', 'Trees', 'Flowers', 'Shrubs'];
 export default function DiscoveryScreen() {
   const { status, plants, retry } = usePlantList();
   const [query, setQuery] = useState('');
-  const [category, setCategory] = useState<CategoryFilter>('All');
-  const [lowPollenOnly, setLowPollenOnly] = useState(false);
+  const [filters, setFilters] = useState<BloomFilterValues>(emptyBloomFilters);
   const [filterDialogVisible, setFilterDialogVisible] = useState(false);
   const { width } = useWindowDimensions();
 
+  const lowPollenOnly = filters.allergyRisks.includes('Low');
+
   const filtered = useMemo(() => plants?.filter((plant) => {
     const matchingName = `${plant.name} ${plant.scientificName} ${plant.location}`.toLowerCase().includes(query.toLowerCase().trim());
-    return matchingName && (category === 'All' || plant.category === category) && (!lowPollenOnly || plant.pollenLevel === 'Low');
-  }) ?? [], [plants, query, category, lowPollenOnly]);
+    const matchingType = filters.plantTypes.length === 0 || filters.plantTypes.includes(plant.category);
+    const matchingStatus = filters.bloomStatuses.length === 0 || filters.bloomStatuses.includes(plant.bloomStatus);
+    const matchingMonth = filters.months.length === 0
+      || plant.bloomMonths.some((month) => filters.months.includes(month));
+    const matchingDistance = filters.maxDistanceKm === null || plant.distanceKm <= filters.maxDistanceKm;
+    const matchingAllergy = filters.allergyRisks.length === 0 || filters.allergyRisks.includes(plant.pollenLevel);
+    return matchingName && matchingType && matchingStatus && matchingMonth && matchingDistance && matchingAllergy;
+  }) ?? [], [plants, query, filters]);
+
+  function selectCategory(item: CategoryFilter) {
+    setFilters((current) => ({ ...current, plantTypes: item === 'All' ? [] : [item] }));
+  }
+
+  function toggleLowPollen() {
+    setFilters((current) => ({
+      ...current,
+      allergyRisks: current.allergyRisks.includes('Low')
+        ? current.allergyRisks.filter((risk) => risk !== 'Low')
+        : [...current.allergyRisks, 'Low'],
+    }));
+  }
 
   const openPlant = (id: string) => router.push({ pathname: '/plants/[id]', params: { id } });
   const featured = filtered[0];
@@ -84,16 +106,16 @@ export default function DiscoveryScreen() {
             <BloomFilterChip
               key={item}
               label={item}
-              selected={category === item}
+              selected={item === 'All' ? filters.plantTypes.length === 0 : filters.plantTypes.includes(item)}
               selectedTreatment={item === 'All' ? 'solid' : 'tinted'}
-              onPress={() => setCategory(item)}
+              onPress={() => selectCategory(item)}
             />
           ))}
           <View style={styles.pollenRow}>
             <BloomFilterChip
               label="Low pollen"
               selected={lowPollenOnly}
-              onPress={() => setLowPollenOnly(!lowPollenOnly)}
+              onPress={toggleLowPollen}
             />
           </View>
         </View>
@@ -137,21 +159,20 @@ export default function DiscoveryScreen() {
         <Dialog visible={filterDialogVisible} onDismiss={() => setFilterDialogVisible(false)}>
           <Dialog.Title>Filter plants</Dialog.Title>
           <Dialog.Content>
-            <Text style={styles.dialogLabel}>Plant category</Text>
-            <View style={styles.chipRow}>
-              {categories.map((item) => (
-                <BloomFilterChip
-                  key={item}
-                  label={item}
-                  selected={category === item}
-                  selectedTreatment={item === 'All' ? 'solid' : 'tinted'}
-                  onPress={() => setCategory(item)}
-                />
-              ))}
-            </View>
-            <Checkbox.Item label="Show only low pollen" status={lowPollenOnly ? 'checked' : 'unchecked'} onPress={() => setLowPollenOnly(!lowPollenOnly)} labelStyle={{ fontSize: 17, color: colors.deepPlum }} />
+            <ScrollView
+              style={styles.filterScroll}
+              contentContainerStyle={styles.filterScrollContent}
+              nestedScrollEnabled
+              showsVerticalScrollIndicator
+            >
+              <BloomFilterPanel
+                value={filters}
+                onChange={setFilters}
+                onClear={() => setFilters(emptyBloomFilters)}
+                onApply={() => setFilterDialogVisible(false)}
+              />
+            </ScrollView>
           </Dialog.Content>
-          <Dialog.Actions><Button onPress={() => { setCategory('All'); setLowPollenOnly(false); }}>Clear</Button><Button mode="contained" onPress={() => setFilterDialogVisible(false)}>Done</Button></Dialog.Actions>
         </Dialog>
       </Portal>
     </>
@@ -181,5 +202,6 @@ const styles = StyleSheet.create({
   sectionSide: { fontSize: 13, color: colors.leafGreen, flexShrink: 1, maxWidth: '100%' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, justifyContent: 'flex-start' },
   emptyState: { padding: 22, fontSize: 17, color: colors.deepPlum },
-  dialogLabel: { fontSize: 16, fontFamily: 'NotoSans_700Bold' },
+  filterScroll: { maxHeight: 420 },
+  filterScrollContent: { paddingBottom: Spacing.two },
 });

@@ -26,6 +26,7 @@ Plant data comes from the local mock adapter. Startup requires no API URL, crede
 | --- | --- |
 | `/dev-bloom-button` | Button variants and interactions |
 | `/dev-bloom-inputs` | Search field and filter chips |
+| `/dev-bloom-filter-panel` | Multi-select filter panel |
 | `/dev-bloom-plant-card` | Plant tiles |
 | `/dev-bloom-status` | Status indicators and pollen warnings |
 
