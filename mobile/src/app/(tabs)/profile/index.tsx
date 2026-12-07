@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import { BloomButton } from '@/components/BloomButton';
 import { BloomLogo } from '@/components/BloomLogo';
 import { BloomScreen } from '@/components/BloomScreen';
+import { BloomSettingsRow } from '@/components/BloomSettingsRow';
 import { Radii, Spacing } from '@/constants/theme';
 import { colors } from '@/theme/colors';
 import { displayTypography } from '@/theme/typography';
@@ -60,6 +61,20 @@ export default function ProfileScreen() {
             <BloomButton variant="secondary" label="Sign out" width="100%" onPress={() => void signOut()} />
           )}
         </View>
+
+        {!guest && (
+          <View style={styles.section}>
+            <Text accessibilityRole="header" style={displayTypography.sectionHeading}>Settings</Text>
+            <View style={styles.settingsCard}>
+              <BloomSettingsRow
+                icon="cog-outline"
+                label="Account settings"
+                description="Change your profile picture, display name, email or password"
+                onPress={() => router.push('/profile/settings')}
+              />
+            </View>
+          </View>
+        )}
 
         <View style={styles.section}>
           <Text accessibilityRole="header" style={displayTypography.sectionHeading}>Your sightings</Text>
@@ -123,6 +138,13 @@ const styles = StyleSheet.create({
     borderRadius: Radii[24],
     padding: Spacing.three,
     gap: Spacing.twelve,
+  },
+  settingsCard: {
+    backgroundColor: colors.white,
+    borderColor: colors.border,
+    borderWidth: 1,
+    borderRadius: Radii[24],
+    overflow: 'hidden',
   },
   cardHeading: { color: colors.deepPlum, fontFamily: 'NotoSans_700Bold', fontSize: 17, lineHeight: 24 },
   body: { color: colors.deepPlum, fontSize: 16, lineHeight: 24 },
