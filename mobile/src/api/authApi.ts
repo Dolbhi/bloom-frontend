@@ -139,6 +139,17 @@ export async function signup(email: string, password: string, displayName: strin
   return result.user;
 }
 
+export type PasswordResetResponse = {
+  message: string;
+};
+
+export async function requestPasswordReset(email: string): Promise<PasswordResetResponse> {
+  return authRequest<PasswordResetResponse>('/auth/password-reset/', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  }, false);
+}
+
 export async function signOut(): Promise<void> {
   const refresh = await getRefreshToken();
   if (refresh && accessToken) {
