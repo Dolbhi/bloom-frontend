@@ -8,8 +8,12 @@ import { BloomScreen } from '@/components/BloomScreen';
 import { Radii, Spacing } from '@/constants/theme';
 import { colors } from '@/theme/colors';
 import { displayTypography } from '@/theme/typography';
+import { useAuth } from '@/context/AuthContext';
 
 export default function ProfileScreen() {
+  const { status, user, signOut } = useAuth();
+  const guest = status !== 'authenticated';
+
   return (
     <BloomScreen
       botanical
@@ -19,30 +23,56 @@ export default function ProfileScreen() {
           <BloomLogo />
           <View style={styles.identity}>
             <View style={styles.avatar} aria-hidden>
-              <MaterialCommunityIcons name="account-outline" size={32} color={colors.leafGreen} />
+              <MaterialCommunityIcons
+                name={guest ? 'account-outline' : 'account'}
+                size={32}
+                color={colors.leafGreen}
+              />
             </View>
             <View style={styles.identityCopy}>
               <Text accessibilityRole="header" style={displayTypography.screenHeading}>Your profile</Text>
-              <Text style={styles.guest}>Guest</Text>
+              <Text style={styles.guest}>
+                {status === 'loading' ? 'Loading' : guest ? 'Guest' : user?.display_name || user?.email}
+              </Text>
             </View>
           </View>
-          <Text style={styles.body}>Explore Bloom and try the account and community features in preview.</Text>
+          <Text style={styles.body}>
+            {guest
+              ? 'Sign in or create an account to submit and manage your sightings.'
+              : `Reputation ${user?.reputation ?? 0} · ${user?.role ?? 'user'}`}
+          </Text>
         </View>
       }
     >
       <View style={styles.sections}>
         <View style={styles.card}>
           <Text accessibilityRole="header" style={styles.cardHeading}>Account</Text>
-          <Text style={styles.body}>The account preview shows the sign-in and account creation screens. Authentication is unavailable in this demo.</Text>
-          <BloomButton label="Open account preview" width="100%" onPress={() => router.push('/profile/account')} />
+          <Text style={styles.body}>
+            {guest
+              ? 'Sign in or create a verified Bloom account.'
+              : user?.is_email_verified
+                ? 'Your account is signed in and email verified.'
+                : 'Your account is signed in, but email verification is required before verified write actions.'}
+          </Text>
+          {guest ? (
+            <BloomButton label="Sign in or create account" width="100%" onPress={() => router.push('/profile/account')} />
+          ) : (
+            <BloomButton variant="secondary" label="Sign out" width="100%" onPress={() => void signOut()} />
+          )}
         </View>
 
         <View style={styles.section}>
           <Text accessibilityRole="header" style={displayTypography.sectionHeading}>Your sightings</Text>
           <View style={styles.card}>
-            <Text style={styles.cardHeading}>No saved sightings</Text>
-            <Text style={styles.body}>You can preview a new sighting. The demo form does not save or upload it.</Text>
-            <BloomButton variant="secondary" label="Preview a new sighting" width="100%" onPress={() => router.navigate('/submit')} />
+            <Text style={styles.cardHeading}>
+              {guest ? 'No saved sightings' : `${user?.submissions?.results.length ?? 0} recent sightings`}
+            </Text>
+            <Text style={styles.body}>
+              {guest
+                ? 'Sign in to submit a sighting and view your own submissions.'
+                : 'Recent submissions are available from your account data.'}
+            </Text>
+            <BloomButton variant="secondary" label="Submit a sighting" width="100%" onPress={() => router.navigate('/submit')} />
           </View>
         </View>
 
@@ -50,8 +80,18 @@ export default function ProfileScreen() {
           <Text accessibilityRole="header" style={displayTypography.sectionHeading}>Community</Text>
           <View style={styles.card}>
             <Text style={styles.cardHeading}>Review contributions</Text>
-            <Text style={styles.body}>Explore the sample review queue. Decisions only affect the review preview.</Text>
-            <BloomButton variant="secondary" label="Open review preview" width="100%" onPress={() => router.push('/profile/review')} />
+            <Text style={styles.body}>
+              {user?.can_moderate
+                ? 'Open the moderation queue for reports and plant edits.'
+                : 'Moderation access is limited to users with the configured moderator eligibility or role.'}
+            </Text>
+            <BloomButton
+              variant="secondary"
+              label="Open moderation queue"
+              width="100%"
+              disabled={!user?.can_moderate}
+              onPress={() => router.push('/profile/review')}
+            />
           </View>
         </View>
       </View>
