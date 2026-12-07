@@ -1,154 +1,30 @@
+import { useEffect, useState } from 'react';
+import { Image, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Button, IconButton, Text } from 'react-native-paper';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import { router, useLocalSearchParams } from 'expo-router';
+import { plantApi } from '../../../../api/plantApi';
+import { BloomButton } from '../../../../components/BloomButton';
+import { BloomScreen } from '../../../../components/BloomScreen';
+import { PlantPhotoGallery } from '../../../../components/PlantPhotoGallery';
+import { PlantLocationMap } from '../../../../components/PlantLocationMap';
+import { ControlSize, Radii, Spacing } from '../../../../constants/theme';
+import { colors } from '../../../../theme/colors';
+import { displayTypography } from '../../../../theme/typography';
+import type { Plant, PlantSubmission } from '../../../../types/plant';
+import { calendarMonths } from '../../../../utils/calendar';
+import { formatMapDate } from '../../../../utils/mapPresentation';
 
-import {
-  useEffect,
-  useState,
-} from 'react';
-
-import {
-  Image,
-  StyleSheet,
-  View,
-  useWindowDimensions,
-} from 'react-native';
-
-import {
-  Button,
-  IconButton,
-  Text,
-} from 'react-native-paper';
-
-import {
-  SafeAreaView,
-} from 'react-native-safe-area-context';
-
-import {
-  router,
-  useLocalSearchParams,
-} from 'expo-router';
-
-import MaterialCommunityIcons from
-  '@expo/vector-icons/MaterialCommunityIcons';
-
-
-// ============================================================
-// Bloom imports
-// ============================================================
-
-import {
-  plantApi,
-} from '../../../../api/plantApi';
-
-import {
-  BloomButton,
-} from '../../../../components/BloomButton';
-
-import {
-  BloomScreen,
-} from '../../../../components/BloomScreen';
-
-import {
-  ControlSize,
-  Radii,
-  Spacing,
-} from '../../../../constants/theme';
-
-import {
-  colors,
-} from '../../../../theme/colors';
-
-import {
-  displayTypography,
-} from '../../../../theme/typography';
-
-import type {
-  Plant,
-  PlantSubmission,
-} from '../../../../types/plant';
-
-import {
-  calendarMonths,
-} from '../../../../utils/calendar';
-
-
-// ============================================================
-// Date formatting helpers
-// ============================================================
-
-function formatSubmissionDate(
-  value: string | null,
-): string {
-  if (!value) {
-    return 'Submission date unavailable';
-  }
-
+function formatSubmissionDate(value: string | null): string {
+  if (!value) return 'Date unavailable';
   const date = new Date(value);
-
-  if (!Number.isFinite(date.getTime())) {
-    return 'Submission date unavailable';
-  }
-
-  return date.toLocaleDateString('en-AU', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  });
+  return Number.isFinite(date.getTime()) ? date.toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Date unavailable';
 }
 
-function formatFloweringDate(
-  value: string | null,
-): string | null {
-  if (
-    !value ||
-    !/^\d{4}-\d{2}-\d{2}$/.test(value)
-  ) {
-    return null;
-  }
-
-  const date = new Date(
-    `${value}T00:00:00.000Z`,
-  );
-
-  if (
-    !Number.isFinite(date.getTime()) ||
-    date.toISOString().slice(0, 10) !== value
-  ) {
-    return null;
-  }
-
-  return date.toLocaleDateString('en-AU', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
+function formatFloweringPeriod(start: string | null, end: string | null): string {
+  return `${formatMapDate(start)} – ${formatMapDate(end)}`;
 }
-
-function formatFloweringPeriod(
-  start: string | null,
-  end: string | null,
-): string {
-  const startDate = formatFloweringDate(start);
-  const endDate = formatFloweringDate(end);
-
-  if (startDate && endDate) {
-    return `${startDate} – ${endDate}`;
-  }
-
-  if (startDate) {
-    return `From ${startDate}`;
-  }
-
-  if (endDate) {
-    return `Until ${endDate}`;
-  }
-
-  return 'Flowering dates unavailable';
-}
-
-
-// ============================================================
-// Community sighting card
-// ============================================================
 
 interface CommunitySightingCardProps {
   submission: PlantSubmission;
@@ -362,10 +238,10 @@ function PlantDetails({
           style={styles.bodyText}
         >
           {status === 'loading'
-            ? 'Loading plant details…'
+            ? 'Loading plant details...'
             : status === 'missing'
               ? 'Plant not found.'
-              : 'Couldn’t load plant details.'}
+              : 'Could not load plant details.'}
         </Text>
 
         {status === 'error' && (
@@ -689,43 +565,18 @@ function PlantDetails({
         </Text>
 
 
-        {/* ====================================================
-            Section 5: Location information
-            ==================================================== */}
+        <Text accessibilityRole="header" style={styles.sectionTitle}>
+          Photo gallery
+        </Text>
+        <PlantPhotoGallery submissions={plant.submissions} hasMore={plant.hasMoreSubmissions} />
 
-        <Text
-          accessibilityRole="header"
-          style={styles.sectionTitle}
-        >
+        <Text accessibilityRole="header" style={styles.sectionTitle}>
           Where to find it
         </Text>
-
-        <View style={styles.locationCard}>
-          <View style={styles.locationPreview}>
-            <MaterialCommunityIcons
-              name="map-marker-outline"
-              size={36}
-              color={colors.leafGreen}
-              accessible={false}
-            />
-
-            <Text style={styles.locationPreviewText}>
-              Detailed sighting locations will
-              appear when map integration is complete.
-            </Text>
-          </View>
-
-          <View style={styles.locationDetails}>
-            <Text style={styles.cardTitle}>
-              {plant.location}
-            </Text>
-
-            <Text style={styles.helper}>
-              Distance information is unavailable.
-            </Text>
-          </View>
-        </View>
-
+        <PlantLocationMap locations={plant.locations} />
+        <Text style={styles.helper}>
+          Locations are recorded community sightings, not guaranteed current flowering locations.
+        </Text>
 
         {/* ====================================================
             Section 6: Community sightings
@@ -774,11 +625,9 @@ function PlantDetails({
               />
             ))}
 
-            {totalSubmissions !== undefined &&
-              totalSubmissions > submissions.length && (
+            {plant.hasMoreSubmissions && (
                 <Text style={styles.helper}>
-                  Showing {submissions.length} of{' '}
-                  {totalSubmissions} available sightings.
+                  Showing {submissions.length} loaded sightings. More sightings are available.
                 </Text>
               )}
           </>
@@ -1025,37 +874,6 @@ const styles = StyleSheet.create({
   // ----------------------------------------------------------
   // Location information
   // ----------------------------------------------------------
-
-  locationCard: {
-    overflow: 'hidden',
-    borderRadius: Radii[24],
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.white,
-  },
-
-  locationPreview: {
-    minHeight: 112,
-    overflow: 'hidden',
-    backgroundColor: colors.paleGreen,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: Spacing.three,
-    gap: Spacing.two,
-  },
-
-  locationPreviewText: {
-    color: colors.leafGreen,
-    textAlign: 'center',
-    fontSize: 15,
-    lineHeight: 23,
-  },
-
-  locationDetails: {
-    padding: Spacing.three,
-    gap: Spacing.one,
-  },
-
 
   // ----------------------------------------------------------
   // Community sighting cards

@@ -1,4 +1,3 @@
-
 import type { ImageSourcePropType } from 'react-native';
 
 
@@ -21,9 +20,24 @@ export type PollenLevel =
 // Community submission information
 // ============================================================
 
+export interface PlantPhoto {
+  id: string;
+  photoUrl: string | null;
+  thumbnailUrl: string | null;
+  createdAt: string | null;
+}
+
+export interface PlantSightingLocation {
+  submissionId: string;
+  latitude: number;
+  longitude: number;
+}
+
 export interface PlantSubmission {
   id: string;
   contributorName: string;
+  contributorId?: string;
+  photos?: PlantPhoto[];
   submittedAt: string | null;
   photoUrl: string | null;
   thumbnailUrl: string | null;
@@ -80,6 +94,8 @@ export type Plant = {
   submissions?: PlantSubmission[];
 
   submissionCount?: number;
+  hasMoreSubmissions?: boolean;
+  locations?: PlantSightingLocation[];
 
   prediction?: BloomPrediction | null;
 

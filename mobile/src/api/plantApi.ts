@@ -1,6 +1,7 @@
-
 import type {
   Plant,
+  PlantPhoto,
+  PlantSightingLocation,
   PlantSubmission,
   BloomPrediction,
 } from '../types/plant';
@@ -48,7 +49,15 @@ interface PredictionRecord {
   based_on?: number | null;
 }
 
+interface PhotoRecord {
+  id: BackendId;
+  photo_url?: string | null;
+  thumbnail_url?: string | null;
+  created_at?: string | null;
+}
+
 interface SubmissionRecord {
+  photos?: PhotoRecord[];
   id: BackendId;
 
   photo_url?: string | null;
@@ -66,6 +75,7 @@ interface SubmissionRecord {
 }
 
 interface PlantDetailRecord extends PlantRecord {
+  locations?: { submission_id: BackendId; lat: number; lng: number }[];
   prediction?: PredictionRecord | null;
 
   submissions?:
@@ -118,7 +128,7 @@ async function getJson<T>(
 function safePhotoUrl(
   value: string | null | undefined,
 ): string | null {
-  if (!value) {
+  if (typeof value !== 'string' || !value) {
     return null;
   }
 
@@ -164,6 +174,7 @@ function formatBloomStatus(
     case 'out_of_bloom':
       return 'Not blooming';
 
+    case 'blooming_soon':
     case 'upcoming':
       return 'Blooming soon';
 
@@ -279,11 +290,40 @@ function toPrediction(
 // Community submission mapping
 // ============================================================
 
+function toPhotos(record: SubmissionRecord): PlantPhoto[] {
+  if (Array.isArray(record.photos)) {
+    const photos = record.photos.flatMap((photo): PlantPhoto[] => {
+      if (!photo || (typeof photo.id !== 'string' && typeof photo.id !== 'number')) return [];
+      const photoUrl = safePhotoUrl(photo.photo_url);
+      const thumbnailUrl = safePhotoUrl(photo.thumbnail_url);
+      if (!photoUrl && !thumbnailUrl) return [];
+      return [{ id: String(photo.id), photoUrl, thumbnailUrl,
+        createdAt: typeof photo.created_at === 'string' ? photo.created_at : null }];
+    });
+    if (photos.length > 0) return photos;
+  }
+  const photoUrl = safePhotoUrl(record.photo_url);
+  const thumbnailUrl = safePhotoUrl(record.thumbnail_url);
+  return photoUrl || thumbnailUrl ? [{ id: `legacy-${record.id}`, photoUrl, thumbnailUrl, createdAt: null }] : [];
+}
+
+function toLocations(details?: PlantDetailRecord): PlantSightingLocation[] | undefined {
+  if (!Array.isArray(details?.locations)) return undefined;
+  return details.locations.flatMap((location): PlantSightingLocation[] => {
+    if (!location || (typeof location.submission_id !== 'string' && typeof location.submission_id !== 'number') ||
+      !Number.isFinite(location.lat) || !Number.isFinite(location.lng) ||
+      Math.abs(location.lat) > 90 || Math.abs(location.lng) > 180) return [];
+    return [{ submissionId: String(location.submission_id), latitude: location.lat, longitude: location.lng }];
+  });
+}
+
 function toSubmission(
   record: SubmissionRecord,
 ): PlantSubmission {
   return {
     id: String(record.id),
+    photos: toPhotos(record),
+    contributorId: record.contributor?.id != null ? String(record.contributor.id) : undefined,
 
     contributorName:
       record.contributor?.display_name?.trim() ||
@@ -432,7 +472,9 @@ function toPlant(
     contributorNote:
       'No contributor notes available',
 
-    submissions: details
+    locations: toLocations(details),
+    hasMoreSubmissions: Boolean(details?.submissions && !Array.isArray(details.submissions) && details.submissions.next),
+    submissions: details?.submissions
       ? submissions
       : undefined,
 
