@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { Image, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
-import { Text, TextInput } from 'react-native-paper';
+import { Button, Dialog, Portal, Text, TextInput } from 'react-native-paper';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 
-import { requestPasswordReset, updateDisplayName, updateEmail, type User } from '@/api/authApi';
+import { requestPasswordReset, updatePersonalDetails, type User } from '@/api/authApi';
 import { BloomButton } from '@/components/BloomButton';
 import { BloomLogo } from '@/components/BloomLogo';
 import { BloomScreen } from '@/components/BloomScreen';
@@ -15,7 +15,7 @@ import { ControlSize, Radii, Spacing } from '@/constants/theme';
 import { colors } from '@/theme/colors';
 import { displayTypography } from '@/theme/typography';
 
-type BusyAction = 'displayName' | 'email' | 'password' | null;
+type BusyAction = 'personalDetails' | 'password' | null;
 type Feedback = { tone: 'success' | 'error'; message: string };
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -67,6 +67,13 @@ function AuthenticatedSettings({ user }: { user: User }) {
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState<BusyAction>(null);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const [confirmationVisible, setConfirmationVisible] = useState(false);
+  const [resetConfirmationVisible, setResetConfirmationVisible] = useState(false);
+  const nextDisplayName = displayName.trim();
+  const nextEmail = email.trim();
+  const displayNameChanged = nextDisplayName !== user.display_name;
+  const emailChanged = nextEmail !== user.email;
+  const personalDetailsChanged = displayNameChanged || emailChanged;
 
   const pickProfilePicture = async () => {
     if (picking) return;
@@ -101,65 +108,47 @@ function AuthenticatedSettings({ user }: { user: User }) {
     setFeedback({ tone: 'success', message: 'Profile picture removed from this screen.' });
   };
 
-  const saveDisplayName = async () => {
+  const confirmPersonalDetails = () => {
     Keyboard.dismiss();
-    const nextDisplayName = displayName.trim();
-    if (!nextDisplayName) {
+    if (displayNameChanged && !nextDisplayName) {
       setFeedback({ tone: 'error', message: 'Enter a display name.' });
       return;
     }
-    if (nextDisplayName.length > 50) {
+    if (displayNameChanged && nextDisplayName.length > 50) {
       setFeedback({ tone: 'error', message: 'Display name must be 50 characters or fewer.' });
       return;
     }
-    if (nextDisplayName === user.display_name) {
-      setFeedback({ tone: 'success', message: 'No display name changes to save.' });
-      return;
-    }
-
-    setBusy('displayName');
-    setFeedback(null);
-    try {
-      const updated = await updateDisplayName(nextDisplayName);
-      setDisplayName(updated.display_name);
-      await refresh();
-      setFeedback({ tone: 'success', message: 'Display name updated.' });
-    } catch (error) {
-      setFeedback({
-        tone: 'error',
-        message: error instanceof Error ? error.message : 'Could not update the display name.',
-      });
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const saveEmail = async () => {
-    Keyboard.dismiss();
-    const nextEmail = email.trim();
-    if (!emailPattern.test(nextEmail)) {
+    if (emailChanged && !emailPattern.test(nextEmail)) {
       setFeedback({ tone: 'error', message: 'Enter an email address in the form name@example.com.' });
       return;
     }
-    if (nextEmail === user.email) {
-      setFeedback({ tone: 'success', message: 'No email changes to save.' });
-      return;
-    }
+    setFeedback(null);
+    setConfirmationVisible(true);
+  };
 
-    setBusy('email');
+  const savePersonalDetails = async () => {
+    if (!personalDetailsChanged || busy) return;
+    setConfirmationVisible(false);
+    setBusy('personalDetails');
     setFeedback(null);
     try {
-      const updated = await updateEmail(nextEmail);
+      const updated = await updatePersonalDetails({
+        ...(displayNameChanged ? { display_name: nextDisplayName } : {}),
+        ...(emailChanged ? { email: nextEmail } : {}),
+      });
+      setDisplayName(updated.display_name);
       setEmail(updated.email);
       await refresh();
       setFeedback({
         tone: 'success',
-        message: 'Email address updated. Check your inbox if email verification is required.',
+        message: emailChanged
+          ? 'Personal details updated. Check your inbox if email verification is required.'
+          : 'Display name updated.',
       });
     } catch (error) {
       setFeedback({
         tone: 'error',
-        message: error instanceof Error ? error.message : 'Could not update the email address.',
+        message: error instanceof Error ? error.message : 'Could not update personal details.',
       });
     } finally {
       setBusy(null);
@@ -168,6 +157,7 @@ function AuthenticatedSettings({ user }: { user: User }) {
 
   const sendPasswordReset = async () => {
     if (busy) return;
+    setResetConfirmationVisible(false);
     Keyboard.dismiss();
     setBusy('password');
     setFeedback(null);
@@ -275,12 +265,6 @@ function AuthenticatedSettings({ user }: { user: User }) {
                 />
                 <Text style={styles.helper}>Shown with your sightings and reviews.</Text>
               </View>
-              <BloomButton
-                label="Save display name"
-                width="100%"
-                disabled={busy !== null}
-                onPress={() => void saveDisplayName()}
-              />
               <View style={styles.divider} />
               <View style={styles.field}>
                 <Text style={styles.fieldLabel}>Email address</Text>
@@ -299,10 +283,10 @@ function AuthenticatedSettings({ user }: { user: User }) {
                 <Text style={styles.helper}>Used to sign in and receive account email.</Text>
               </View>
               <BloomButton
-                label="Save email"
+                label="Save personal details"
                 width="100%"
-                disabled={busy !== null}
-                onPress={() => void saveEmail()}
+                disabled={busy !== null || !personalDetailsChanged}
+                onPress={confirmPersonalDetails}
               />
             </View>
           </View>
@@ -315,13 +299,60 @@ function AuthenticatedSettings({ user }: { user: User }) {
                 label="Send password reset email"
                 description={`Send a reset link to ${user.email}.`}
                 accessibilityLabel="Send password reset email"
-                onPress={() => void sendPasswordReset()}
+                onPress={() => {
+                  if (!busy) setResetConfirmationVisible(true);
+                }}
               />
             </View>
             <Text style={styles.helper}>Password changes are completed from the link sent to your email.</Text>
           </View>
         </View>
       </BloomScreen>
+      <Portal>
+        <Dialog
+          visible={confirmationVisible}
+          onDismiss={() => setConfirmationVisible(false)}
+        >
+          <Dialog.Title>Save personal details?</Dialog.Title>
+          <Dialog.Content>
+            <Text>
+              Save your {[
+                displayNameChanged ? 'display name' : null,
+                emailChanged ? 'email address' : null,
+              ].filter(Boolean).join(' and ')}?
+            </Text>
+          </Dialog.Content>
+          <Dialog.Actions>
+            <Button onPress={() => setConfirmationVisible(false)}>Cancel</Button>
+            <Button
+              mode="contained"
+              disabled={busy !== null}
+              onPress={() => void savePersonalDetails()}
+            >
+              Save
+            </Button>
+          </Dialog.Actions>
+        </Dialog>
+        <Dialog
+          visible={resetConfirmationVisible}
+          onDismiss={() => setResetConfirmationVisible(false)}
+        >
+          <Dialog.Title>Send password reset email?</Dialog.Title>
+          <Dialog.Content>
+            <Text>A password reset link will be sent to {user.email}.</Text>
+          </Dialog.Content>
+          <Dialog.Actions>
+            <Button onPress={() => setResetConfirmationVisible(false)}>Cancel</Button>
+            <Button
+              mode="contained"
+              disabled={busy !== null}
+              onPress={() => void sendPasswordReset()}
+            >
+              Send email
+            </Button>
+          </Dialog.Actions>
+        </Dialog>
+      </Portal>
     </KeyboardAvoidingView>
   );
 }
