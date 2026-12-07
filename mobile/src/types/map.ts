@@ -1,4 +1,6 @@
 
+import type { Plant } from './plant';
+
 export interface MapBounds {
   west: number;
   south: number;
@@ -35,8 +37,17 @@ export interface MapPinsResponse {
   results: MapPin[];
 }
 
+export type PlantListStatus = 'loading' | 'empty' | 'error' | 'success';
+export type MapPinsStatus = 'loading' | 'success' | 'error';
+
 export interface DiscoveryMapProps {
   pins: MapPin[];
+  plants: Plant[];
+  plantStatus: PlantListStatus;
+  onRetryPlants: () => void;
+  mapStatus: MapPinsStatus;
+  truncated: boolean;
+  onRetryMap: () => void;
   onRegionChange: (region: MapRegion) => void;
   onOpenPlant: (plantId: string) => void;
 }

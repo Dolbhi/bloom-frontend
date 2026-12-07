@@ -1,548 +1,693 @@
-import { useMemo, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import * as Location from 'expo-location';
+import { router } from 'expo-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Keyboard, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
 import { Text } from 'react-native-paper';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
 import { BloomButton } from './BloomButton';
-import { LocationSearch } from './LocationSearch.native';
+import { BloomFilterChip } from './BloomFilterChip';
+import { BloomPollenWarning } from './BloomPollenWarning';
+import { BloomSearchField } from './BloomSearchField';
+import { MapBottomSheet } from './MapBottomSheet';
+import { PlantTile } from './PlantTile';
+import { SelectedPlantDrawer } from './SelectedPlantDrawer';
 
-import {
-  SelectedPlantDrawer,
-} from './SelectedPlantDrawer';
+import { Radii, Spacing } from '../constants/theme';
+import { colors } from '../theme/colors';
+import type { DiscoveryMapProps, MapPin, MapRegion } from '../types/map';
+import { DEFAULT_DISCOVERY_REGION } from '../types/map';
+import { clusterMapPins, type SightingCluster } from '../utils/mapClustering';
+import { getMapBloomStatus } from '../utils/mapPresentation';
 
-import {
-  colors,
-} from '../theme/colors';
-
-import {
-  DEFAULT_DISCOVERY_REGION,
-  type DiscoveryMapProps,
-  type MapRegion,
-} from '../types/map';
-
-import {
-  clusterMapPins,
-  type SightingCluster,
-} from '../utils/mapClustering';
-
-import {
-  getMapBloomStatus,
-} from '../utils/mapPresentation';
-
-
-// ============================================================
-// Native Discovery map
-// ============================================================
+type SearchMethod = 'plants' | 'locations';
+type LocationCandidate = { latitude: number; longitude: number };
 
 export function DiscoveryMap({
   pins,
+  plants,
+  plantStatus,
+  onRetryPlants,
+  mapStatus,
+  truncated,
+  onRetryMap,
   onRegionChange,
   onOpenPlant,
 }: DiscoveryMapProps) {
+  const mapRef = useRef<MapView>(null);
+  const locationPending = useRef(false);
+  const mounted = useRef(false);
+  const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
 
-  // ----------------------------------------------------------
-  // Map and selection state
-  // ----------------------------------------------------------
+  const [region, setRegion] = useState<MapRegion>(DEFAULT_DISCOVERY_REGION);
+  const [mapSize, setMapSize] = useState({ width: 0, height: 0 });
+  const [query, setQuery] = useState('');
+  const [searchMethod, setSearchMethod] = useState<SearchMethod>('plants');
+  const [selectedPinId, setSelectedPinId] = useState<string | null>(null);
+  const [overlappingIds, setOverlappingIds] = useState<string[]>([]);
+  const [sheetExpanded, setSheetExpanded] = useState(false);
+  const [locationCandidates, setLocationCandidates] = useState<LocationCandidate[]>([]);
+  const [locationBusy, setLocationBusy] = useState(false);
+  const [locationMessage, setLocationMessage] = useState<string | null>(null);
 
-  const mapRef =
-    useRef<MapView>(null);
-
-  const [region, setRegion] =
-    useState<MapRegion>(
-      DEFAULT_DISCOVERY_REGION,
-    );
-
-  const [mapSize, setMapSize] =
-    useState({
-      width: 0,
-      height: 340,
-    });
-
-  const [selectedPinId, setSelectedPinId] =
-    useState<string | null>(null);
-
-  const [overlappingIds, setOverlappingIds] =
-    useState<string[]>([]);
-
-
-  // ==========================================================
-  // Calculate visible marker groups
-  // ==========================================================
-
-  const markers = useMemo(
-    () => clusterMapPins(
-      pins,
-      region,
-      mapSize.width,
-      mapSize.height,
-    ),
-
-    [
-      pins,
-      region,
-      mapSize.width,
-      mapSize.height,
-    ],
+  const searchQuery = query.trim().toLowerCase();
+  const hasActiveSearch = searchQuery.length > 0;
+  const selectedPin = pins.find((pin) => pin.id === selectedPinId);
+  const filteredPlants = searchMethod === 'plants' && hasActiveSearch
+    ? plants.filter((plant) =>
+      `${plant.name} ${plant.scientificName}`.toLowerCase().includes(searchQuery),
+    )
+    : [];
+  const filteredPins = searchMethod === 'plants' && hasActiveSearch
+    ? pins.filter((pin) => {
+      const plant = plants.find((candidate) => candidate.id === pin.plant.id);
+      return `${pin.plant.common_name} ${plant?.scientificName ?? ''}`
+        .toLowerCase()
+        .includes(searchQuery);
+    })
+    : pins;
+  const overlappingPins = filteredPins.filter((pin) => overlappingIds.includes(pin.id));
+  const collapsedHeight = Math.min(280, Math.max(220, windowHeight * 0.38));
+  const expandedHeight = Math.max(
+    collapsedHeight + 60,
+    Math.min(windowHeight * 0.78, 680),
   );
 
-  const selectedPin =
-    pins.find(
-      (pin) => pin.id === selectedPinId,
-    );
+  const markers = useMemo(
+    () => {
+      const activeQuery = query.trim().toLowerCase();
+      const markerPins = searchMethod === 'plants' && activeQuery
+        ? pins.filter((pin) => {
+          const plant = plants.find((candidate) => candidate.id === pin.plant.id);
+          return `${pin.plant.common_name} ${plant?.scientificName ?? ''}`
+            .toLowerCase()
+            .includes(activeQuery);
+        })
+        : pins;
+      return clusterMapPins(markerPins, region, mapSize.width, mapSize.height);
+    },
+    [mapSize.height, mapSize.width, pins, plants, query, region, searchMethod],
+  );
 
-  const overlappingPins =
-    pins.filter(
-      (pin) => overlappingIds.includes(pin.id),
-    );
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
-
-  // ==========================================================
-  // Map region updates
-  // ==========================================================
-
-  function handleRegionChange(
-    nextRegion: MapRegion,
-  ) {
+  function handleRegionChange(nextRegion: MapRegion) {
     setRegion(nextRegion);
-
     setOverlappingIds([]);
-
     onRegionChange(nextRegion);
   }
 
+  function clearLocationSearch() {
+    setLocationCandidates([]);
+    setLocationMessage(null);
+  }
 
-  // Move to a user-selected geocoding result. The existing
-  // region-complete callback updates the sightings request.
-  function focusLocation(latitude: number, longitude: number) {
+  function changeQuery(value: string) {
+    setQuery(value);
+    clearLocationSearch();
+    setSelectedPinId(null);
+    setOverlappingIds([]);
+    setSheetExpanded(value.trim().length > 0);
+  }
+
+  function changeSearchMethod(method: SearchMethod) {
+    if (locationBusy) return;
+    setSearchMethod(method);
+    setQuery('');
+    clearLocationSearch();
+    setSelectedPinId(null);
+    setOverlappingIds([]);
+    setSheetExpanded(false);
+  }
+
+  async function searchLocation() {
+    if (locationPending.current) return;
+    const address = query.trim();
+    if (address.length < 3) {
+      setLocationMessage('Enter at least three characters.');
+      return;
+    }
+
+    locationPending.current = true;
+    setLocationBusy(true);
+    clearLocationSearch();
+
+    try {
+      if (Platform.OS === 'android') {
+        let permission = await Location.getForegroundPermissionsAsync();
+        if (!mounted.current) return;
+        if (!permission.granted && permission.canAskAgain) {
+          permission = await Location.requestForegroundPermissionsAsync();
+        }
+        if (!mounted.current) return;
+        if (!permission.granted) {
+          setLocationMessage(
+            'Location search needs location permission on Android. You can enable it in Settings or move the map manually.',
+          );
+          return;
+        }
+      }
+
+      const matches = await Location.geocodeAsync(address);
+      if (!mounted.current) return;
+      const unique = new Map<string, LocationCandidate>();
+      for (const match of matches) {
+        const { latitude, longitude } = match;
+        if (
+          !Number.isFinite(latitude) ||
+          !Number.isFinite(longitude) ||
+          latitude < -90 ||
+          latitude > 90 ||
+          longitude < -180 ||
+          longitude > 180
+        ) continue;
+        const key = `${latitude.toFixed(6)},${longitude.toFixed(6)}`;
+        if (!unique.has(key)) unique.set(key, { latitude, longitude });
+      }
+
+      const candidates = Array.from(unique.values()).slice(0, 5);
+      setLocationCandidates(candidates);
+      if (candidates.length === 0) {
+        setLocationMessage('No location found. Try adding the suburb, state or country.');
+      }
+    } catch {
+      if (mounted.current) {
+        setLocationMessage(
+          'Location search is unavailable. Check your connection and location settings, or move the map manually.',
+        );
+      }
+    } finally {
+      locationPending.current = false;
+      if (mounted.current) setLocationBusy(false);
+    }
+  }
+
+  function selectLocation(candidate: LocationCandidate) {
     setSelectedPinId(null);
     setOverlappingIds([]);
     mapRef.current?.animateToRegion({
-      latitude,
-      longitude,
+      latitude: candidate.latitude,
+      longitude: candidate.longitude,
       latitudeDelta: 0.06,
       longitudeDelta: 0.06,
     }, 400);
+    setLocationCandidates([]);
+    setLocationMessage('Map moved to selected match. Check the location on the map.');
+    setSheetExpanded(true);
   }
-
-  // ==========================================================
-  // Reset to Melbourne
-  // ==========================================================
 
   function resetMap() {
     setSelectedPinId(null);
-
     setOverlappingIds([]);
-
-    mapRef.current?.animateToRegion(
-      DEFAULT_DISCOVERY_REGION,
-      400,
-    );
+    setQuery('');
+    clearLocationSearch();
+    setSheetExpanded(false);
+    mapRef.current?.animateToRegion(DEFAULT_DISCOVERY_REGION, 400);
   }
-
-
-  // ==========================================================
-  // Select an individual sighting
-  // ==========================================================
 
   function selectPin(id: string) {
+    Keyboard.dismiss();
     setOverlappingIds([]);
-
     setSelectedPinId(id);
+    setSheetExpanded(true);
   }
 
-
-  // ==========================================================
-  // Cluster interaction
-  // ==========================================================
-
-  function openCluster(
-    cluster: SightingCluster,
-  ) {
+  function openCluster(cluster: SightingCluster) {
     setSelectedPinId(null);
+    const latitudes = cluster.pins.map((pin) => pin.lat);
+    const longitudes = cluster.pins.map((pin) => pin.lng);
+    const latitudeSpread = Math.max(...latitudes) - Math.min(...latitudes);
+    const longitudeSpread = Math.max(...longitudes) - Math.min(...longitudes);
+    const veryClose = latitudeSpread < 0.0001 && longitudeSpread < 0.0001;
+    const highlyZoomed = region.latitudeDelta <= 0.002 && region.longitudeDelta <= 0.002;
 
-    const latitudes =
-      cluster.pins.map((pin) => pin.lat);
-
-    const longitudes =
-      cluster.pins.map((pin) => pin.lng);
-
-    const latitudeSpread =
-      Math.max(...latitudes) -
-      Math.min(...latitudes);
-
-    const longitudeSpread =
-      Math.max(...longitudes) -
-      Math.min(...longitudes);
-
-    const veryClose =
-      latitudeSpread < 0.0001 &&
-      longitudeSpread < 0.0001;
-
-    const highlyZoomed =
-      region.latitudeDelta <= 0.002 &&
-      region.longitudeDelta <= 0.002;
-
-    // Identical or extremely close coordinates cannot
-    // always be separated through further zooming.
     if (veryClose || highlyZoomed) {
-      setOverlappingIds(
-        cluster.pins.map((pin) => pin.id),
-      );
-
+      setOverlappingIds(cluster.pins.map((pin) => pin.id));
+      setSheetExpanded(true);
       return;
     }
 
     setOverlappingIds([]);
-
-    const nextRegion: MapRegion = {
+    mapRef.current?.animateToRegion({
       latitude: cluster.latitude,
       longitude: cluster.longitude,
+      latitudeDelta: Math.max(0.001, latitudeSpread * 1.5, region.latitudeDelta / 3),
+      longitudeDelta: Math.max(0.001, longitudeSpread * 1.5, region.longitudeDelta / 3),
+    }, 400);
+  }
 
-      latitudeDelta: Math.max(
-        0.001,
-        latitudeSpread * 1.5,
-        region.latitudeDelta / 3,
-      ),
-
-      longitudeDelta: Math.max(
-        0.001,
-        longitudeSpread * 1.5,
-        region.longitudeDelta / 3,
-      ),
-    };
-
-    mapRef.current?.animateToRegion(
-      nextRegion,
-      400,
+  function renderMapStatus() {
+    if (mapStatus === 'loading') {
+      return <Text accessibilityLiveRegion="polite" style={styles.helper}>Loading sightings for this map area…</Text>;
+    }
+    if (mapStatus === 'error') {
+      return (
+        <View style={styles.statusCard}>
+          <Text accessibilityRole="alert" style={styles.body}>Could not load map sightings.</Text>
+          <BloomButton label="Retry map" variant="secondary" width="100%" onPress={onRetryMap} />
+        </View>
+      );
+    }
+    return (
+      <View style={styles.mapSummary}>
+        <Text style={styles.body}>
+          {filteredPins.length} {filteredPins.length === 1 ? 'sighting' : 'sightings'} in this map area
+        </Text>
+        {truncated && (
+          <BloomPollenWarning
+            variant="information"
+            title="More sightings available"
+            body="Zoom in to explore a smaller area."
+          />
+        )}
+      </View>
     );
   }
 
+  function renderSearchResults() {
+    if (searchMethod === 'plants') {
+      if (plantStatus === 'loading') {
+        return <Text accessibilityLiveRegion="polite" style={styles.body}>Loading plant matches…</Text>;
+      }
+      if (plantStatus === 'error') {
+        return (
+          <View style={styles.statusCard}>
+            <Text accessibilityRole="alert" style={styles.body}>Could not load plants.</Text>
+            <BloomButton label="Retry plants" width="100%" onPress={onRetryPlants} />
+          </View>
+        );
+      }
+      if (plantStatus === 'empty' || filteredPlants.length === 0) {
+        return <Text style={styles.body}>No plants match this search. Try another common or scientific name.</Text>;
+      }
+      return (
+        <View style={styles.plantResults}>
+          <Text style={styles.resultCount}>
+            {filteredPlants.length} matching {filteredPlants.length === 1 ? 'plant' : 'plants'}
+          </Text>
+          {filteredPlants.map((plant) => (
+            <PlantTile
+              key={plant.id}
+              plant={plant}
+              width="100%"
+              onPress={() => onOpenPlant(plant.id)}
+            />
+          ))}
+        </View>
+      );
+    }
 
-  // ==========================================================
-  // Map layout
-  // ==========================================================
+    return (
+      <View style={styles.locationResults}>
+        <Text style={styles.body}>
+          Search a suburb, park or street to move the map. This uses your device&apos;s location service, not your current GPS position.
+        </Text>
+        <BloomButton
+          label={locationBusy ? 'Searching locations…' : 'Find location'}
+          width="100%"
+          disabled={locationBusy || query.trim().length < 3}
+          onPress={() => { void searchLocation(); }}
+        />
+        {locationMessage && (
+          <Text accessibilityLiveRegion="polite" style={styles.body}>{locationMessage}</Text>
+        )}
+        {locationCandidates.map((candidate, index) => (
+          <BloomButton
+            key={`${candidate.latitude},${candidate.longitude}`}
+            label={`Match ${index + 1}: ${candidate.latitude.toFixed(4)}, ${candidate.longitude.toFixed(4)}`}
+            variant="secondary"
+            width="100%"
+            onPress={() => selectLocation(candidate)}
+          />
+        ))}
+        {renderMapStatus()}
+      </View>
+    );
+  }
+
+  function renderDefaultSheet() {
+    return (
+      <>
+        <View style={styles.overviewHeading}>
+          <Text style={styles.eyebrow}>DISCOVER NEARBY</Text>
+          <Text accessibilityRole="header" style={styles.sheetTitle}>Explore plant sightings</Text>
+          <Text style={styles.body}>
+            Move or zoom the map to explore community records and estimated flowering periods.
+          </Text>
+        </View>
+        {renderMapStatus()}
+        <BloomPollenWarning
+          variant="unavailable"
+          title="Live pollen forecast unavailable"
+          body="Bloom does not currently receive live pollen readings. Visit Alerts for trusted local health information."
+        />
+        <BloomButton
+          label="View pollen information"
+          variant="secondary"
+          width="100%"
+          onPress={() => router.navigate('/alerts')}
+        />
+        <Text style={styles.helper}>
+          Sightings are community records and do not guarantee that a plant is currently flowering.
+        </Text>
+        <BloomButton
+          label="Reset to Melbourne"
+          variant="secondary"
+          width="100%"
+          onPress={resetMap}
+        />
+      </>
+    );
+  }
+
+  function renderOverlappingSheet() {
+    return (
+      <View style={styles.overlapCard}>
+        <Text accessibilityRole="header" style={styles.sheetTitle}>Sightings at this location</Text>
+        <Text style={styles.body}>
+          Some sightings share nearly the same location. Choose one to view its information.
+        </Text>
+        {overlappingPins.map((pin, index) => (
+          <BloomButton
+            key={pin.id}
+            label={`${pin.plant.common_name} · ${index + 1}`}
+            accessibilityLabel={`Select ${pin.plant.common_name} sighting ${index + 1}`}
+            variant="secondary"
+            width="100%"
+            onPress={() => selectPin(pin.id)}
+          />
+        ))}
+        <BloomButton
+          label="Close location selection"
+          variant="secondary"
+          width="100%"
+          onPress={() => {
+            setOverlappingIds([]);
+            setSheetExpanded(hasActiveSearch);
+          }}
+        />
+      </View>
+    );
+  }
 
   return (
-    <View style={styles.container}>
-
-      <LocationSearch onSelect={focusLocation} />
-
-      <Text style={styles.instructions}>
-        Move or zoom the map to discover plant
-        sightings. Select a numbered cluster to
-        zoom in, or a plant marker to view its
-        information.
-      </Text>
-
-
-      {/* ======================================================
-          Interactive map
-          ====================================================== */}
-
+    <View style={styles.screen}>
       <View
         style={styles.mapContainer}
-
         onLayout={(event) => {
-          const {
-            width,
-            height,
-          } = event.nativeEvent.layout;
-
-          setMapSize({
-            width,
-            height,
-          });
+          const { width, height } = event.nativeEvent.layout;
+          setMapSize({ width, height });
         }}
       >
         <MapView
           ref={mapRef}
           style={styles.map}
-
-          initialRegion={
-            DEFAULT_DISCOVERY_REGION
-          }
-
-          onRegionChangeComplete={
-            handleRegionChange
-          }
-
+          initialRegion={DEFAULT_DISCOVERY_REGION}
+          onRegionChangeComplete={handleRegionChange}
           scrollEnabled
           zoomEnabled
-
           rotateEnabled={false}
           pitchEnabled={false}
-
           showsUserLocation={false}
           showsMyLocationButton={false}
-
           toolbarEnabled={false}
         >
-
           {markers.map((marker) => {
-
-            // ------------------------------------------------
-            // Grouped sightings
-            // ------------------------------------------------
-
             if (marker.kind === 'cluster') {
               return (
                 <Marker
                   key={marker.id}
-
-                  coordinate={{
-                    latitude: marker.latitude,
-                    longitude: marker.longitude,
-                  }}
-
-                  anchor={{
-                    x: 0.5,
-                    y: 0.5,
-                  }}
-
-                  accessibilityLabel={
-                    `${marker.count} grouped sightings. ` +
-                    'Select to explore.'
-                  }
-
-                  onPress={() => {
-                    openCluster(marker);
-                  }}
+                  coordinate={{ latitude: marker.latitude, longitude: marker.longitude }}
+                  anchor={{ x: 0.5, y: 0.5 }}
+                  accessibilityLabel={`${marker.count} grouped sightings. Select to explore.`}
+                  onPress={() => openCluster(marker)}
                 >
                   <View style={styles.clusterOuter}>
                     <View style={styles.clusterInner}>
-                      <Text style={styles.clusterCount}>
-                        {marker.count}
-                      </Text>
+                      <Text style={styles.clusterCount}>{marker.count}</Text>
                     </View>
                   </View>
                 </Marker>
               );
             }
 
-
-            // ------------------------------------------------
-            // Individual plant sighting
-            // ------------------------------------------------
-
-            const pin = marker.pin;
-
-            const presentation =
-              getMapBloomStatus(
-                pin.bloom_status,
-              );
-
+            const pin: MapPin = marker.pin;
+            const presentation = getMapBloomStatus(pin.bloom_status);
             return (
               <Marker
-                key={marker.id}
-
-                coordinate={{
-                  latitude: pin.lat,
-                  longitude: pin.lng,
-                }}
-
-                pinColor={
-                  presentation.color
-                }
-
-                accessibilityLabel={
-                  `${pin.plant.common_name}. ` +
-                  presentation.label
-                }
-
-                onPress={() => {
-                  selectPin(pin.id);
-                }}
+                key={pin.id}
+                coordinate={{ latitude: pin.lat, longitude: pin.lng }}
+                pinColor={pin.id === selectedPinId ? colors.purple : presentation.color}
+                accessibilityLabel={`${pin.plant.common_name}. ${presentation.label}`}
+                onPress={() => selectPin(pin.id)}
               />
             );
-
           })}
-
         </MapView>
       </View>
 
-
-      {/* ======================================================
-          Single selected plant drawer
-          ====================================================== */}
-
-      {selectedPin && (
-        <SelectedPlantDrawer
-          key={selectedPin.id}
-
-          pin={selectedPin}
-
-          onClose={() => {
-            setSelectedPinId(null);
-          }}
-
-          onOpenPlant={onOpenPlant}
-        />
-      )}
-
-
-      {/* ======================================================
-          Overlapping sighting selection
-
-          This is only displayed when nearby markers cannot
-          reasonably be separated through additional zooming.
-          Selecting an entry opens the single-plant drawer.
-          ====================================================== */}
-
-      {overlappingPins.length > 0 && (
-        <View style={styles.overlapCard}>
-
-          <Text
-            accessibilityRole="header"
-            style={styles.overlapHeading}
-          >
-            Sightings at this location
-          </Text>
-
-          <Text style={styles.instructions}>
-            Some sightings share nearly the
-            same location. Choose one plant
-            sighting to view its information.
-          </Text>
-
-          {overlappingPins.map((pin, index) => (
-            <BloomButton
-              key={pin.id}
-
-              label={
-                `${pin.plant.common_name} · ${index + 1}`
-              }
-
-              accessibilityLabel={
-                `Select ${pin.plant.common_name} ` +
-                `sighting ${index + 1}`
-              }
-
-              variant="secondary"
-              width="100%"
-
-              onPress={() => {
-                selectPin(pin.id);
-              }}
-            />
-          ))}
-
-          <BloomButton
-            label="Close location selection"
-            variant="secondary"
-            width="100%"
-            onPress={() => {
-              setOverlappingIds([]);
+      <View
+        pointerEvents="box-none"
+        style={[styles.topOverlay, { top: insets.top + Spacing.two }]}
+      >
+        <View style={styles.searchCard}>
+          <BloomSearchField
+            value={query}
+            onChangeText={changeQuery}
+            onSubmit={() => {
+              if (searchMethod === 'locations') void searchLocation();
+              else setSheetExpanded(true);
             }}
+            placeholder={searchMethod === 'plants' ? 'Search plants by name' : 'Search a park or street'}
+            accessibilityLabel={searchMethod === 'plants' ? 'Search plants' : 'Search locations'}
+            disabled={locationBusy}
           />
-
-        </View>
-      )}
-
-
-      {/* ======================================================
-          Map legend
-          ====================================================== */}
-
-      <View style={styles.legend}>
-
-        <View style={styles.legendItem}>
-          <View
-            style={[
-              styles.dot,
-              {
-                backgroundColor:
-                  colors.purple,
-              },
-            ]}
-          />
-
-          <Text style={styles.legendText}>
-            Estimated flowering
-          </Text>
-        </View>
-
-        <View style={styles.legendItem}>
-          <View
-            style={[
-              styles.dot,
-              {
-                backgroundColor:
-                  colors.leafGreen,
-              },
-            ]}
-          />
-
-          <Text style={styles.legendText}>
-            Other sightings
-          </Text>
-        </View>
-
-        <View style={styles.legendItem}>
-          <View style={styles.legendCluster}>
-            <Text style={styles.legendNumber}>
-              3
-            </Text>
+          <View style={styles.searchMethods}>
+            <BloomFilterChip
+              label="Plants"
+              selected={searchMethod === 'plants'}
+              selectedTreatment="solid"
+              disabled={locationBusy}
+              onPress={() => changeSearchMethod('plants')}
+            />
+            <BloomFilterChip
+              label="Locations"
+              selected={searchMethod === 'locations'}
+              selectedTreatment="solid"
+              disabled={locationBusy}
+              onPress={() => changeSearchMethod('locations')}
+            />
           </View>
-
-          <Text style={styles.legendText}>
-            Grouped sightings
-          </Text>
         </View>
 
+        <View style={styles.legend}>
+          <LegendItem color={colors.purple} label="Estimated flowering" />
+          <LegendItem color={colors.leafGreen} label="Other sightings" />
+          <View style={styles.legendItem}>
+            <View style={styles.legendCluster}>
+              <Text style={styles.legendNumber}>3</Text>
+            </View>
+            <Text style={styles.legendText}>Grouped</Text>
+          </View>
+        </View>
       </View>
 
-
-      {/* ======================================================
-          Map controls
-          ====================================================== */}
-
-      <BloomButton
-        label="Reset to Melbourne"
-        variant="secondary"
-        width="100%"
-        onPress={resetMap}
-      />
-
+      <MapBottomSheet
+        collapsedHeight={collapsedHeight}
+        expandedHeight={expandedHeight}
+        expanded={sheetExpanded}
+        onExpandedChange={setSheetExpanded}
+      >
+        {selectedPin ? (
+          <SelectedPlantDrawer
+            key={selectedPin.id}
+            pin={selectedPin}
+            onClose={() => {
+              setSelectedPinId(null);
+              setSheetExpanded(hasActiveSearch);
+            }}
+            onOpenPlant={onOpenPlant}
+          />
+        ) : overlappingPins.length > 0 ? (
+          renderOverlappingSheet()
+        ) : hasActiveSearch ? (
+          <>
+            <View style={styles.searchSheetHeading}>
+              <Text style={styles.eyebrow}>
+                {searchMethod === 'plants' ? 'PLANT RESULTS' : 'LOCATION SEARCH'}
+              </Text>
+              <Text accessibilityRole="header" style={styles.sheetTitle}>
+                {searchMethod === 'plants' ? `Results for “${query.trim()}”` : 'Find a map location'}
+              </Text>
+            </View>
+            {renderSearchResults()}
+            {searchMethod === 'plants' && renderMapStatus()}
+          </>
+        ) : (
+          renderDefaultSheet()
+        )}
+      </MapBottomSheet>
     </View>
   );
 }
 
-
-// ============================================================
-// Styles
-// ============================================================
+function LegendItem({ color, label }: { color: string; label: string }) {
+  return (
+    <View style={styles.legendItem}>
+      <View style={[styles.dot, { backgroundColor: color }]} />
+      <Text style={styles.legendText}>{label}</Text>
+    </View>
+  );
+}
 
 const styles = StyleSheet.create({
-
-  container: {
-    gap: 12,
-  },
-
-  mapContainer: {
-    height: 340,
+  screen: {
+    flex: 1,
     overflow: 'hidden',
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: colors.border,
     backgroundColor: colors.paleGreen,
   },
-
+  mapContainer: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+  },
   map: {
     width: '100%',
     height: '100%',
   },
-
-  instructions: {
+  topOverlay: {
+    position: 'absolute',
+    left: Spacing.twelve,
+    right: Spacing.twelve,
+    zIndex: 6,
+    gap: Spacing.two,
+  },
+  searchCard: {
+    padding: Spacing.two,
+    gap: Spacing.two,
+    borderRadius: Radii[24],
+    backgroundColor: 'rgba(255,255,255,0.96)',
+    borderColor: colors.border,
+    borderWidth: 1,
+    elevation: 5,
+    shadowColor: colors.deepPlum,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 8,
+  },
+  searchMethods: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.two,
+  },
+  legend: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: Spacing.twelve,
+    paddingHorizontal: Spacing.twelve,
+    paddingVertical: Spacing.two,
+    borderRadius: Radii[16],
+    backgroundColor: 'rgba(255,255,255,0.94)',
+    borderColor: colors.border,
+    borderWidth: 1,
+    elevation: 4,
+  },
+  legendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.one,
+  },
+  dot: {
+    width: Spacing.two,
+    height: Spacing.two,
+    borderRadius: Radii[8],
+  },
+  legendText: {
     color: colors.deepPlum,
-    fontFamily: 'NotoSans_400Regular',
+    fontSize: 12,
+    lineHeight: 18,
+  },
+  legendCluster: {
+    width: Spacing.three,
+    height: Spacing.three,
+    borderRadius: Radii[8],
+    backgroundColor: colors.purple,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  legendNumber: {
+    color: colors.white,
+    fontFamily: 'NotoSans_700Bold',
+    fontSize: 10,
+    lineHeight: 14,
+  },
+  searchSheetHeading: {
+    gap: Spacing.one,
+  },
+  eyebrow: {
+    color: colors.leafGreen,
+    fontFamily: 'NotoSans_700Bold',
+    fontSize: 12,
+    letterSpacing: 0.7,
+  },
+  sheetTitle: {
+    color: colors.deepPlum,
+    fontFamily: 'NotoSans_700Bold',
+    fontSize: 20,
+    lineHeight: 28,
+  },
+  body: {
+    color: colors.deepPlum,
     fontSize: 15,
     lineHeight: 23,
   },
-
-
-  // ----------------------------------------------------------
-  // Cluster marker
-  // ----------------------------------------------------------
-
+  helper: {
+    color: colors.leafGreen,
+    fontSize: 14,
+    lineHeight: 21,
+  },
+  overviewHeading: {
+    gap: Spacing.one,
+  },
+  mapSummary: {
+    gap: Spacing.two,
+  },
+  statusCard: {
+    padding: Spacing.twelve,
+    gap: Spacing.twelve,
+    borderRadius: Radii[16],
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.petalWhite,
+  },
+  plantResults: {
+    gap: Spacing.twelve,
+  },
+  resultCount: {
+    color: colors.leafGreen,
+    fontFamily: 'NotoSans_700Bold',
+    fontSize: 14,
+    lineHeight: 21,
+  },
+  locationResults: {
+    gap: Spacing.twelve,
+  },
+  overlapCard: {
+    padding: Spacing.twelve,
+    gap: Spacing.twelve,
+    borderRadius: Radii[16],
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.white,
+  },
   clusterOuter: {
     width: 52,
     height: 52,
@@ -551,7 +696,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: 'rgba(128, 56, 154, 0.18)',
   },
-
   clusterInner: {
     width: 42,
     height: 42,
@@ -562,78 +706,10 @@ const styles = StyleSheet.create({
     borderColor: colors.white,
     backgroundColor: colors.purple,
   },
-
   clusterCount: {
     color: colors.white,
     fontFamily: 'NotoSans_700Bold',
     fontSize: 15,
     lineHeight: 20,
   },
-
-
-  // ----------------------------------------------------------
-  // Overlapping sightings
-  // ----------------------------------------------------------
-
-  overlapCard: {
-    padding: 16,
-    gap: 12,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.white,
-  },
-
-  overlapHeading: {
-    color: colors.deepPlum,
-    fontFamily: 'NotoSans_700Bold',
-    fontSize: 18,
-    lineHeight: 26,
-  },
-
-
-  // ----------------------------------------------------------
-  // Legend
-  // ----------------------------------------------------------
-
-  legend: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 14,
-  },
-
-  legendItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-
-  dot: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-  },
-
-  legendText: {
-    color: colors.deepPlum,
-    fontSize: 13,
-    lineHeight: 20,
-  },
-
-  legendCluster: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: colors.purple,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  legendNumber: {
-    color: colors.white,
-    fontFamily: 'NotoSans_700Bold',
-    fontSize: 12,
-    lineHeight: 16,
-  },
-
 });

@@ -1,210 +1,272 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Text } from 'react-native-paper';
+import { router } from 'expo-router';
 
-import {
-  StyleSheet,
-  View,
-} from 'react-native';
+import { BloomButton } from './BloomButton';
+import { BloomFilterChip } from './BloomFilterChip';
+import { BloomPollenWarning } from './BloomPollenWarning';
+import { BloomSearchField } from './BloomSearchField';
+import { MapBottomSheet } from './MapBottomSheet';
+import { PlantTile } from './PlantTile';
 
-import {
-  Text,
-} from 'react-native-paper';
+import { Radii, Spacing } from '../constants/theme';
+import { colors } from '../theme/colors';
+import type { DiscoveryMapProps } from '../types/map';
 
-import {
-  BloomButton,
-} from './BloomButton';
-
-import {
-  SelectedPlantDrawer,
-} from './SelectedPlantDrawer';
-
-import {
-  colors,
-} from '../theme/colors';
-
-import type {
-  DiscoveryMapProps,
-} from '../types/map';
-
-import {
-  getMapBloomStatus,
-} from '../utils/mapPresentation';
-
-
-// ============================================================
-// Browser-compatible Discovery sighting list
-// ============================================================
+type SearchMethod = 'plants' | 'locations';
 
 export function DiscoveryMap({
   pins,
+  plants,
+  plantStatus,
+  onRetryPlants,
+  mapStatus,
+  truncated,
+  onRetryMap,
   onOpenPlant,
 }: DiscoveryMapProps) {
+  const [query, setQuery] = useState('');
+  const [searchMethod, setSearchMethod] = useState<SearchMethod>('plants');
+  const [expanded, setExpanded] = useState(false);
+  const { height } = useWindowDimensions();
 
-  const [selectedPinId, setSelectedPinId] =
-    useState<string | null>(null);
+  const searchQuery = query.trim().toLowerCase();
+  const filteredPlants = useMemo(
+    () => searchMethod === 'plants' && searchQuery
+      ? plants.filter((plant) => `${plant.name} ${plant.scientificName}`.toLowerCase().includes(searchQuery))
+      : [],
+    [plants, searchMethod, searchQuery],
+  );
+  const collapsedHeight = Math.min(280, Math.max(220, height * 0.38));
+  const expandedHeight = Math.max(collapsedHeight + 60, Math.min(height * 0.78, 680));
+
+  function changeSearchMethod(method: SearchMethod) {
+    setSearchMethod(method);
+    setQuery('');
+    setExpanded(false);
+  }
+
+  function renderMapStatus() {
+    if (mapStatus === 'loading') {
+      return <Text accessibilityLiveRegion="polite" style={styles.body}>Loading sightings…</Text>;
+    }
+    if (mapStatus === 'error') {
+      return (
+        <View style={styles.statusCard}>
+          <Text accessibilityRole="alert" style={styles.body}>Could not load map sightings.</Text>
+          <BloomButton label="Retry map" variant="secondary" width="100%" onPress={onRetryMap} />
+        </View>
+      );
+    }
+    return (
+      <View style={styles.mapSummary}>
+        <Text style={styles.body}>
+          {pins.length} {pins.length === 1 ? 'sighting' : 'sightings'} in the loaded map area
+        </Text>
+        {truncated && (
+          <BloomPollenWarning
+            variant="information"
+            title="More sightings available"
+            body="Zoom in to explore a smaller area in the mobile app."
+          />
+        )}
+      </View>
+    );
+  }
 
   return (
-    <View style={styles.container}>
+    <View style={styles.screen}>
+      <View style={styles.mapPreview}>
+        <Text style={styles.mapTitle}>Interactive map available on mobile</Text>
+        <Text style={styles.body}>Browse plant search results below or open Bloom on your phone to explore sightings on the map.</Text>
+      </View>
 
-      <Text style={styles.heading}>
-        Plant sighting locations
-      </Text>
-
-      <Text style={styles.body}>
-        Interactive Discovery maps are
-        available in the mobile application.
-        Geographic location search is also mobile-only.
-        Browse the available sightings below.
-      </Text>
-
-      {pins.length === 0 && (
-        <Text style={styles.body}>
-          No sightings to display.
-        </Text>
-      )}
-
-
-      {/* ======================================================
-          Available sighting cards
-          ====================================================== */}
-
-      {pins.map((pin) => {
-        const presentation =
-          getMapBloomStatus(
-            pin.bloom_status,
-          );
-
-        const selected =
-          selectedPinId === pin.id;
-
-        return (
-          <View
-            key={pin.id}
-            style={styles.card}
-          >
-
-            <Text style={styles.heading}>
-              {pin.plant.common_name}
-            </Text>
-
-            <Text style={styles.body}>
-              Latitude: {pin.lat.toFixed(5)}
-            </Text>
-
-            <Text style={styles.body}>
-              Longitude: {pin.lng.toFixed(5)}
-            </Text>
-
-            <Text
-              style={[
-                styles.status,
-                {
-                  color:
-                    presentation.color,
-                },
-              ]}
-            >
-              {presentation.label}
-            </Text>
-
-
-            {/* Single sighting selection */}
-
-            {selected ? (
-              <SelectedPlantDrawer
-                key={pin.id}
-
-                pin={pin}
-
-                onClose={() => {
-                  setSelectedPinId(null);
-                }}
-
-                onOpenPlant={onOpenPlant}
-              />
-            ) : (
-              <>
-                <BloomButton
-                  label="View sighting"
-
-                  accessibilityLabel={
-                    `View ${pin.plant.common_name} sighting`
-                  }
-
-                  width="100%"
-
-                  onPress={() => {
-                    setSelectedPinId(pin.id);
-                  }}
-                />
-
-                <BloomButton
-                  label="Plant details"
-
-                  accessibilityLabel={
-                    `View ${pin.plant.common_name} details`
-                  }
-
-                  variant="secondary"
-                  width="100%"
-
-                  onPress={() => {
-                    onOpenPlant(pin.plant.id);
-                  }}
-                />
-              </>
-            )}
-
+      <View style={styles.topOverlay}>
+        <View style={styles.searchCard}>
+          <BloomSearchField
+            value={query}
+            onChangeText={(value) => {
+              setQuery(value);
+              if (value.trim()) setExpanded(true);
+            }}
+            onSubmit={() => setExpanded(true)}
+            placeholder={searchMethod === 'plants' ? 'Search plants by name' : 'Search a park or street'}
+            accessibilityLabel={searchMethod === 'plants' ? 'Search plants' : 'Search locations'}
+          />
+          <View style={styles.searchMethods}>
+            <BloomFilterChip
+              label="Plants"
+              selected={searchMethod === 'plants'}
+              selectedTreatment="solid"
+              onPress={() => changeSearchMethod('plants')}
+            />
+            <BloomFilterChip
+              label="Locations"
+              selected={searchMethod === 'locations'}
+              selectedTreatment="solid"
+              onPress={() => changeSearchMethod('locations')}
+            />
           </View>
-        );
-      })}
+        </View>
+        <View style={styles.legend}>
+          <LegendItem color={colors.purple} label="Estimated flowering" />
+          <LegendItem color={colors.leafGreen} label="Other sightings" />
+          <LegendItem color={colors.deepPlum} label="Grouped" />
+        </View>
+      </View>
 
+      <MapBottomSheet
+        collapsedHeight={collapsedHeight}
+        expandedHeight={expandedHeight}
+        expanded={expanded}
+        onExpandedChange={setExpanded}
+      >
+        {searchQuery ? (
+          searchMethod === 'plants' ? (
+            <View style={styles.results}>
+              <Text style={styles.eyebrow}>PLANT RESULTS</Text>
+              <Text accessibilityRole="header" style={styles.sheetTitle}>Results for “{query.trim()}”</Text>
+              {plantStatus === 'loading' ? (
+                <Text accessibilityLiveRegion="polite" style={styles.body}>Loading plant matches…</Text>
+              ) : plantStatus === 'error' ? (
+                <View style={styles.statusCard}>
+                  <Text accessibilityRole="alert" style={styles.body}>Could not load plants.</Text>
+                  <BloomButton label="Retry plants" width="100%" onPress={onRetryPlants} />
+                </View>
+              ) : plantStatus === 'empty' || filteredPlants.length === 0 ? (
+                <Text style={styles.body}>No plants match this search. Try another common or scientific name.</Text>
+              ) : (
+                <>
+                  <Text style={styles.resultCount}>{filteredPlants.length} matching plants</Text>
+                  {filteredPlants.map((plant) => (
+                    <PlantTile
+                      key={plant.id}
+                      plant={plant}
+                      width="100%"
+                      onPress={() => onOpenPlant(plant.id)}
+                    />
+                  ))}
+                </>
+              )}
+              {renderMapStatus()}
+            </View>
+          ) : (
+            <View style={styles.results}>
+              <Text style={styles.eyebrow}>LOCATION SEARCH</Text>
+              <Text accessibilityRole="header" style={styles.sheetTitle}>Find a map location</Text>
+              <Text style={styles.body}>Location search is available on the mobile map. Open Bloom on your phone to search for parks, suburbs or streets.</Text>
+              {renderMapStatus()}
+            </View>
+          )
+        ) : (
+          <>
+            <View style={styles.overviewHeading}>
+              <Text style={styles.eyebrow}>DISCOVER NEARBY</Text>
+              <Text accessibilityRole="header" style={styles.sheetTitle}>Explore plant sightings</Text>
+              <Text style={styles.body}>Use the mobile app to move or zoom the map and explore community records.</Text>
+            </View>
+            {renderMapStatus()}
+            <BloomPollenWarning
+              variant="unavailable"
+              title="Live pollen forecast unavailable"
+              body="Bloom does not currently receive live pollen readings. Visit Alerts for trusted local health information."
+            />
+            <BloomButton
+              label="View pollen information"
+              variant="secondary"
+              width="100%"
+              onPress={() => router.navigate('/alerts')}
+            />
+            <BloomButton
+              label="Reset to Melbourne"
+              variant="secondary"
+              width="100%"
+              onPress={() => {
+                setQuery('');
+                setExpanded(false);
+              }}
+            />
+          </>
+        )}
+      </MapBottomSheet>
     </View>
   );
 }
 
-
-// ============================================================
-// Styles
-// ============================================================
+function LegendItem({ color, label }: { color: string; label: string }) {
+  return (
+    <View style={styles.legendItem}>
+      <View style={[styles.dot, { backgroundColor: color }]} />
+      <Text style={styles.legendText}>{label}</Text>
+    </View>
+  );
+}
 
 const styles = StyleSheet.create({
-
-  container: {
-    padding: 16,
-    gap: 12,
-    borderRadius: 18,
+  screen: { flex: 1, overflow: 'hidden', backgroundColor: colors.paleGreen },
+  mapPreview: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: Spacing.four,
+    gap: Spacing.two,
+  },
+  mapTitle: {
+    color: colors.deepPlum,
+    fontFamily: 'NotoSans_700Bold',
+    fontSize: 18,
+    textAlign: 'center',
+  },
+  topOverlay: {
+    position: 'absolute',
+    left: Spacing.twelve,
+    right: Spacing.twelve,
+    top: Spacing.twelve,
+    zIndex: 6,
+    gap: Spacing.two,
+  },
+  searchCard: {
+    padding: Spacing.two,
+    gap: Spacing.two,
+    borderRadius: Radii[24],
+    backgroundColor: 'rgba(255,255,255,0.96)',
+    borderColor: colors.border,
+    borderWidth: 1,
+  },
+  searchMethods: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  legend: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: Spacing.twelve,
+    paddingHorizontal: Spacing.twelve,
+    paddingVertical: Spacing.two,
+    borderRadius: Radii[16],
+    backgroundColor: 'rgba(255,255,255,0.94)',
+    borderColor: colors.border,
+    borderWidth: 1,
+  },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one },
+  dot: { width: Spacing.two, height: Spacing.two, borderRadius: Radii[8] },
+  legendText: { color: colors.deepPlum, fontSize: 12, lineHeight: 18 },
+  overviewHeading: { gap: Spacing.one },
+  eyebrow: { color: colors.leafGreen, fontFamily: 'NotoSans_700Bold', fontSize: 12, letterSpacing: 0.7 },
+  sheetTitle: { color: colors.deepPlum, fontFamily: 'NotoSans_700Bold', fontSize: 20, lineHeight: 28 },
+  body: { color: colors.deepPlum, fontSize: 15, lineHeight: 23 },
+  results: { gap: Spacing.twelve },
+  resultCount: { color: colors.leafGreen, fontFamily: 'NotoSans_700Bold', fontSize: 14, lineHeight: 21 },
+  mapSummary: { gap: Spacing.two },
+  statusCard: {
+    padding: Spacing.twelve,
+    gap: Spacing.twelve,
+    borderRadius: Radii[16],
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.petalWhite,
   },
-
-  card: {
-    padding: 16,
-    gap: 10,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.white,
-  },
-
-  heading: {
-    color: colors.deepPlum,
-    fontFamily: 'NotoSans_700Bold',
-    fontSize: 17,
-    lineHeight: 24,
-  },
-
-  body: {
-    color: colors.deepPlum,
-    fontFamily: 'NotoSans_400Regular',
-    fontSize: 15,
-    lineHeight: 23,
-  },
-
-  status: {
-    fontFamily: 'NotoSans_700Bold',
-    fontSize: 15,
-    lineHeight: 23,
-  },
-
 });
