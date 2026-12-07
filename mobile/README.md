@@ -14,6 +14,15 @@ Use Node.js 22.13 or newer and npm. The handoff checks ran with Node.js 22.16.0 
 | Type-check without emitting files | `npm.cmd run typecheck` | `npm run typecheck` |
 | Also check unused locals and parameters | `npm.cmd run typecheck:strict` | `npm run typecheck:strict` |
 
+2. Configure the backend URL by copying `.env.example` to `.env.local` and replacing the example host:
+
+   ```text
+   EXPO_PUBLIC_API_BASE_URL=https://your-backend.onrender.com/api/v1
+   ```
+
+   The mobile app uses the backend login, refresh, logout, and notification endpoints. Refresh tokens are stored in Expo SecureStore on iOS and Android. Web sessions are memory-only.
+
+3. Start the app
 To open the app in Expo Go, connect the phone and development machine to the same network and scan the terminal QR code. Starting Expo also generates the route types used by TypeScript. The Android and iOS launch scripts invoke Expo’s device or simulator workflow. Production Android and iOS builds have not been verified. [Expo CLI launch targets](https://docs.expo.dev/more/expo-cli/#launch-target)
 
 The existing `lint` script invokes Expo lint, but this checkout has no ESLint configuration or installed ESLint executable. Use the two TypeScript scripts for repeatable checks while lint setup is pending.
