@@ -6,7 +6,7 @@ The Expo app in this repository implements Discovery, Plant Details, Seasons, Pl
 
 | Path | Responsibility |
 | --- | --- |
-| [src/app](src/app) | Expo Router screens and layouts. Five bottom tabs contain the main flow. Plant Details is nested under Discovery, while Account and Community Review are nested under Profile at `/profile/account` and `/profile/review`. |
+| [src/app](src/app) | Expo Router screens and layouts. Five bottom tabs contain the main flow. Plant Details is nested under Discovery, while Account, Settings and Community Review are nested under Profile at `/profile/account`, `/profile/settings` and `/profile/review`. |
 | [src/components](src/components) | Reusable Bloom presentation and controls. |
 | [src/hooks](src/hooks) | Shared plant-list request lifecycle. |
 | [src/utils](src/utils) | Shared calendar metadata. |

@@ -165,3 +165,17 @@ export async function updateDisplayName(displayName: string): Promise<User> {
     body: JSON.stringify({ display_name: displayName }),
   });
 }
+
+export async function updateEmail(email: string): Promise<User> {
+  return authRequest<User>('/users/me/', {
+    method: 'PATCH',
+    body: JSON.stringify({ email }),
+  });
+}
+
+export async function requestPasswordReset(email: string): Promise<{ message: string }> {
+  return authRequest<{ message: string }>('/auth/password-reset/', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  }, false);
+}
