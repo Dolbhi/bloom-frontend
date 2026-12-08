@@ -42,6 +42,11 @@ type AuthTokens = {
 let accessToken: string | null = null;
 let refreshPromise: Promise<string | null> | null = null;
 
+// Used only by the account-checked submission transport. Never log this token.
+export function getSubmissionAccessToken(): string | null {
+  return accessToken;
+}
+
 export function setAccessToken(token: string | null) {
   accessToken = token;
 }

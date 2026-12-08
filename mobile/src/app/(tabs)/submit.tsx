@@ -19,6 +19,10 @@ import {
 import { Text, TextInput } from 'react-native-paper';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import * as ImagePicker from 'expo-image-picker';
+import { router } from 'expo-router';
+import { useAuth } from '../../context/AuthContext';
+import { liveSubmissionApi, liveSubmissionQueue } from '../../api/liveSubmissionApi';
+import type { SubmissionPlantSearchResult } from '../../types/submission';
 
 // Bloom components
 import { BloomButton } from '../../components/BloomButton';
@@ -68,24 +72,14 @@ const cameraAvailable =
   Platform.OS === 'android' ||
   Platform.OS === 'ios';
 
-/**
- * Development-only account identifier.
- *
- * Replace this with the authenticated user's ID
- * when the shared authentication service is available.
- */
-const LOCAL_TEST_OWNER =
-  'dddddddd-0000-4000-8000-000000000002';
-
-const localQueueAvailable =
-  __DEV__ && submissionQueueStorage.persistent;
+const nativeQueueAvailable = submissionQueueStorage.persistent;
 
 function createLocalTestId(): string {
-  const time = Date.now()
-    .toString(16)
-    .padStart(12, '0');
-
-  return `dddddddd-0000-4000-8000-${time}`;
+  const time = Date.now().toString(16).padStart(12, '0');
+  // Timestamp plus random UUID fields; local record identifier, not a security token.
+  const randomHex = (length: number) => Array.from({ length }, () =>
+    Math.floor(Math.random() * 16).toString(16)).join('');
+  return `${randomHex(8)}-${randomHex(4)}-4${randomHex(3)}-8${randomHex(3)}-${time}`;
 }
 
 function describeWindow(
@@ -261,6 +255,37 @@ function Field({
 // ============================================================
 
 export default function SubmitScreen() {
+  const { status, user } = useAuth();
+  const ownerId = status === 'authenticated' && user?.is_email_verified ? user.id : null;
+  return <SightingForm key={ownerId ?? 'guest'} ownerId={ownerId} />;
+}
+
+function SightingForm({ ownerId }: { ownerId: string | null }) {
+  const localQueueAvailable = nativeQueueAvailable && ownerId !== null;
+  const queue = localQueueAvailable && ownerId ? liveSubmissionQueue(ownerId) : null;
+  const [matches, setMatches] = useState<SubmissionPlantSearchResult[]>([]);
+  const [selectedPlant, setSelectedPlant] = useState<SubmissionPlantSearchResult | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [searchMessage, setSearchMessage] = useState('');
+  const searchVersion = useRef(0);
+
+  async function searchExisting() {
+    if (!ownerId || searching || name.trim().length < 2) return;
+    const version = ++searchVersion.current;
+    setSearching(true);
+    setSearchMessage('');
+    try {
+      const results = await liveSubmissionApi(ownerId).searchPlants(name);
+      if (version !== searchVersion.current) return;
+      setMatches(results.filter((item) => item.status === 'approved'));
+      setSearchMessage(results.length ? 'Select a matching plant below.' : 'No matching plants found. You may submit a new name.');
+    } catch {
+      if (version === searchVersion.current) setSearchMessage('Search unavailable. You can save a new-name sighting offline.');
+    } finally {
+      setSearching(false);
+    }
+  }
+
 
   // ----------------------------------------------------------
   // Photograph state
@@ -368,14 +393,11 @@ export default function SubmitScreen() {
   // ==========================================================
 
   useEffect(() => {
-    if (!localQueueAvailable) {
-      return;
-    }
+    if (!queue) return;
 
     let mounted = true;
 
-    submissionQueueStorage
-      .list(LOCAL_TEST_OWNER)
+    queue.restore()
       .then((items) => {
         if (mounted) {
           setSavedItems(items);
@@ -384,7 +406,7 @@ export default function SubmitScreen() {
       .catch(() => {
         if (mounted) {
           setSaveError(
-            'Saved test submissions could not be loaded.',
+            'Saved submissions could not be loaded.',
           );
         }
       })
@@ -397,7 +419,7 @@ export default function SubmitScreen() {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [queue]);
 
 
   // ==========================================================
@@ -589,7 +611,7 @@ export default function SubmitScreen() {
 
   const saveSighting = async () => {
     if (
-      !localQueueAvailable ||
+      !queue || !ownerId ||
       saveActive.current ||
       restoring ||
       picking ||
@@ -633,7 +655,7 @@ export default function SubmitScreen() {
       .join('\n');
 
     const payload = {
-      new_plant_name: name.trim(),
+      ...(selectedPlant ? { plant_id: selectedPlant.id } : { new_plant_name: name.trim() }),
       lat: confirmedLocation.coordinates.latitude,
       lng: confirmedLocation.coordinates.longitude,
       bloom_start: bloomStart.trim(),
@@ -677,9 +699,9 @@ export default function SubmitScreen() {
 
     try {
       const saved =
-        await submissionQueueStorage.saveNew({
+        await queue.save({
           id: createLocalTestId(),
-          ownerId: LOCAL_TEST_OWNER,
+          ownerId,
           payload,
           photo: selectedPhoto,
         });
@@ -692,11 +714,16 @@ export default function SubmitScreen() {
       ]);
 
       setSaveMessage(
-        'Test sighting saved on this device. Nothing has been sent to the backend.',
+        'Sighting saved on this device. Sending to Bloom…',
       );
+      const result = await queue.retry(saved.id);
+      setSavedItems((previous) => previous.map((item) => item.id === result.id ? result : item));
+      setSaveMessage(result.status === 'published'
+        ? 'Publication confirmed.'
+        : 'Sighting retained on this device. See its status below.');
     } catch {
       setSaveError(
-        'The sighting could not be saved. Your form has been retained.',
+        'Could not save or confirm delivery. Check saved sightings before trying again.',
       );
     } finally {
       saveActive.current = false;
@@ -704,6 +731,31 @@ export default function SubmitScreen() {
     }
   };
 
+
+  async function retrySighting(id: string) {
+    if (!queue || saveActive.current || restoring) return;
+    saveActive.current = true;
+    setSaving(true);
+    setSaveError('');
+    try {
+      const result = await queue.retry(id);
+      setSavedItems((previous) => previous.map((item) => item.id === id ? result : item));
+    } catch {
+      setSaveError('Delivery status could not be confirmed. Reload saved sightings before retrying.');
+    } finally {
+      saveActive.current = false;
+      setSaving(false);
+    }
+  }
+
+  async function reloadSightings() {
+    if (!queue || saveActive.current || restoring) return;
+    saveActive.current = true;
+    setRestoring(true);
+    try { setSavedItems(await queue.restore()); }
+    catch { setSaveError('Saved sightings could not be loaded.'); }
+    finally { saveActive.current = false; setRestoring(false); }
+  }
 
   // ==========================================================
   // Screen layout
@@ -835,6 +887,10 @@ export default function SubmitScreen() {
             disabled={saving}
             onChangeText={(value) => {
               setName(value);
+              setSelectedPlant(null);
+              setMatches([]);
+              setSearchMessage('');
+              searchVersion.current += 1;
               setFeedback(null);
               setSaveMessage('');
               setSaveError('');
@@ -848,6 +904,21 @@ export default function SubmitScreen() {
             }
           />
 
+
+          {localQueueAvailable && (
+            <View style={styles.field}>
+              <BloomButton label={searching ? 'Searching…' : 'Find existing plant'}
+                variant="secondary" width="100%" disabled={saving || searching || name.trim().length < 2}
+                onPress={() => { void searchExisting(); }} />
+              {searchMessage !== '' && <Text style={styles.caption}>{searchMessage}</Text>}
+              {matches.map((plant) => (
+                <BloomButton key={plant.id} label={`${plant.common_name}${plant.scientific_name ? ` (${plant.scientific_name})` : ''}`}
+                  variant="secondary" width="100%" disabled={saving}
+                  onPress={() => { setSelectedPlant(plant); setName(plant.common_name); setMatches([]); setSearchMessage(''); }} />
+              ))}
+              <Text style={styles.caption}>{selectedPlant ? `Selected existing plant: ${selectedPlant.common_name}` : 'No existing plant selected. Publishing will use the entered name.'}</Text>
+            </View>
+          )}
 
           {/* ==================================================
               Section 3: Location
@@ -1049,10 +1120,19 @@ export default function SubmitScreen() {
           )}
 
           <Text style={styles.caption}>
-            Previewing checks your information locally.
-            Backend publication is not connected yet.
+            Previewing checks your information locally and does not publish it.
           </Text>
 
+
+          {!localQueueAvailable && (
+            <View style={styles.notice}>
+              <Text style={styles.noticeText}>{nativeQueueAvailable
+                ? 'Sign in with a verified account to publish and save sightings.'
+                : 'Publication is currently available on the mobile app only.'}</Text>
+              {nativeQueueAvailable && <BloomButton label="Open account" width="100%"
+                onPress={() => router.push('/profile/account')} />}
+            </View>
+          )}
 
           {/* ==================================================
               Section 9: Persistent local submission
@@ -1063,9 +1143,9 @@ export default function SubmitScreen() {
             <View style={styles.queueSection}>
               <View style={styles.notice}>
                 <Text style={styles.noticeText}>
-                  Development testing: sightings are saved
-                  locally under a test account. Backend
-                  delivery is not connected.
+                  Your sighting and photograph are saved on this device before sending.
+                  Confirm the location is suitable for public sharing. If delivery fails,
+                  retry from the saved sighting below.
                 </Text>
               </View>
 
@@ -1075,7 +1155,7 @@ export default function SubmitScreen() {
                     ? 'Saving sighting...'
                     : restoring
                       ? 'Loading saved sightings...'
-                      : 'Save test sighting'
+                      : 'Save and publish sighting'
                 }
                 width="100%"
                 disabled={
@@ -1118,9 +1198,11 @@ export default function SubmitScreen() {
                 accessibilityRole="header"
                 style={styles.queueHeading}
               >
-                Saved test sightings ({savedItems.length})
+                Saved sightings ({savedItems.length})
               </Text>
 
+              <BloomButton label="Refresh saved sightings" variant="secondary" width="100%"
+                disabled={saving || restoring} onPress={() => { void reloadSightings(); }} />
               {restoring && (
                 <Text style={styles.caption}>
                   Loading saved sightings...
@@ -1137,19 +1219,15 @@ export default function SubmitScreen() {
                 <SubmissionStatusCard
                   key={item.id}
                   item={item}
-                  busy
-                  simulation
-                  onRetry={() => {}}
+                  busy={saving || restoring}
+                  onRetry={() => { void retrySighting(item.id); }}
                 />
               ))}
 
               {savedItems.length > 0 && (
                 <Text style={styles.caption}>
-                  Your saved sightings and photographs
-                  are retained on this device. Delivery
-                  and retry will become available when
-                  the authenticated submission API is
-                  connected.
+                  Saved sightings belong to your account on this device.
+                  If publication is not confirmed, check your profile before submitting again.
                 </Text>
               )}
             </View>

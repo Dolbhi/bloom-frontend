@@ -108,4 +108,6 @@ export interface SubmissionCreateResponse {
   revision: number;
   plant: SubmissionPlantSummary;
   created_at: string;
+  grouped?: boolean;
+  message?: string | null;
 }

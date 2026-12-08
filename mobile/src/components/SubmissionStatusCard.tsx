@@ -127,7 +127,9 @@ export function SubmissionStatusCard({
               {published
                 ? simulation
                   ? 'Test completed. Nothing was published to the backend.'
-                  : 'Your plant sighting has been published.'
+                  : item.serverSubmission?.grouped === true
+                    ? 'Your photograph was added to an existing sighting.'
+                    : 'Your plant sighting has been published.'
                 : sending
                   ? 'Please keep Bloom open.'
                   : 'Your submission is retained locally.'}
