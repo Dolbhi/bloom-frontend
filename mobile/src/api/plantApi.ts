@@ -1,3 +1,7 @@
+import {
+  authRequest,
+  authRequestResponse,
+} from './authApi';
 import type {
   Plant,
   PlantPhoto,
@@ -14,9 +18,15 @@ import type {
 export interface PlantApi {
   listPlants(): Promise<Plant[]>;
 
+  listTrackedPlants(): Promise<Plant[]>;
+
   getPlantById(
     id: string,
   ): Promise<Plant | null>;
+
+  trackPlant(id: string): Promise<void>;
+
+  untrackPlant(id: string): Promise<void>;
 }
 
 
@@ -42,6 +52,7 @@ interface PlantRecord {
   family?: string | null;
   growth_habit?: string | null;
   flowering_months?: string[];
+  is_tracked?: boolean;
 }
 
 interface PredictionRecord {
@@ -448,6 +459,8 @@ function toPlant(
       record.scientific_name ??
       'Scientific name unavailable',
 
+    isTracked: record.is_tracked === true,
+
     description:
       record.description ||
       'No plant description available.',
@@ -530,8 +543,8 @@ export const plantApi: PlantApi = {
   // ----------------------------------------------------------
 
   async getPlantById(id) {
-    const response = await fetch(
-      `${plantsUrl}/${encodeURIComponent(id)}`,
+    const response = await authRequestResponse(
+      `/plants/${encodeURIComponent(id)}`,
     );
 
     if (response.status === 404) {
@@ -548,6 +561,56 @@ export const plantApi: PlantApi = {
       (await response.json()) as PlantDetailRecord;
 
     return toPlant(record, record);
+  },
+
+
+  // ----------------------------------------------------------
+  // Tracked plants
+  // ----------------------------------------------------------
+
+  async listTrackedPlants() {
+    const records: PlantRecord[] = [];
+    const seen = new Set<string>();
+    let next: string | null = '/plants/tracked/';
+
+    while (next && !seen.has(next)) {
+      seen.add(next);
+
+      const response: PlantRecord[] |
+        PaginatedResponse<PlantRecord> =
+        await authRequest(next);
+
+      if (Array.isArray(response)) {
+        records.push(...response);
+        next = null;
+      } else {
+        if (!Array.isArray(response?.results)) {
+          throw new Error(
+            'Unexpected tracked plants response.',
+          );
+        }
+        records.push(...response.results);
+        next = response.next;
+      }
+    }
+
+    return records.map(
+      (record) => toPlant({ ...record, is_tracked: true }),
+    );
+  },
+
+  async trackPlant(id) {
+    await authRequest(
+      `/plants/${encodeURIComponent(id)}/track/`,
+      { method: 'POST' },
+    );
+  },
+
+  async untrackPlant(id) {
+    await authRequest(
+      `/plants/${encodeURIComponent(id)}/track/`,
+      { method: 'DELETE' },
+    );
   },
 };
 

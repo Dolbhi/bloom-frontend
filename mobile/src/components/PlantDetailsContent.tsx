@@ -10,6 +10,7 @@ import { BloomScreen } from '@/components/BloomScreen';
 import { PlantPhotoGallery } from '@/components/PlantPhotoGallery';
 import { PlantLocationMap } from '@/components/PlantLocationMap';
 import { ControlSize, Radii, Spacing } from '@/constants/theme';
+import { useAuth } from '@/context/AuthContext';
 import { colors } from '@/theme/colors';
 import { displayTypography } from '@/theme/typography';
 import type { Plant, PlantSightingLocation, PlantSubmission } from '@/types/plant';
@@ -161,6 +162,7 @@ export function PlantDetailsContent({
   onLocationPress?: (location: PlantSightingLocation) => void;
 }) {
   const { fontScale } = useWindowDimensions();
+  const { status: authStatus } = useAuth();
 
   const [state, setState] =
     useState<PlantDetailsState>({
@@ -169,6 +171,12 @@ export function PlantDetailsContent({
 
   const [heroImageFailed, setHeroImageFailed] =
     useState(false);
+
+  const [trackBusy, setTrackBusy] =
+    useState(false);
+
+  const [trackError, setTrackError] =
+    useState<string | null>(null);
 
   const { status } = state;
 
@@ -328,6 +336,59 @@ export function PlantDetailsContent({
             : 'sightings'
         } displayed`;
 
+  const isTracked = plant.isTracked === true;
+
+  const trackLabel = trackBusy
+    ? 'Saving…'
+    : authStatus === 'loading'
+      ? 'Checking tracking status…'
+      : authStatus !== 'authenticated'
+        ? 'Sign in to track this plant'
+        : isTracked
+          ? 'Stop tracking this plant'
+          : 'Track this plant';
+
+  async function toggleTracking() {
+    if (authStatus !== 'authenticated') {
+      router.push('/profile/account');
+      return;
+    }
+
+    if (trackBusy) return;
+
+    const nextTracked = !isTracked;
+    setTrackBusy(true);
+    setTrackError(null);
+
+    try {
+      if (nextTracked) {
+        await plantApi.trackPlant(plant.id);
+      } else {
+        await plantApi.untrackPlant(plant.id);
+      }
+
+      setState((current) =>
+        current.status === 'success'
+          ? {
+              ...current,
+              plant: {
+                ...current.plant,
+                isTracked: nextTracked,
+              },
+            }
+          : current,
+      );
+    } catch {
+      setTrackError(
+        nextTracked
+          ? 'Could not track this plant. Please try again.'
+          : 'Could not stop tracking this plant. Please try again.',
+      );
+    } finally {
+      setTrackBusy(false);
+    }
+  }
+
 
   // ==========================================================
   // Main screen layout
@@ -418,6 +479,29 @@ export function PlantDetailsContent({
               {submissionSummary}
             </Text>
           </View>
+
+          <BloomButton
+            label={trackLabel}
+            accessibilityLabel={trackLabel}
+            variant={isTracked ? 'secondary' : 'primary'}
+            width="100%"
+            disabled={trackBusy || authStatus === 'loading'}
+            onPress={() => void toggleTracking()}
+          />
+
+          <Text style={styles.helper}>
+            {authStatus !== 'authenticated'
+              ? 'Sign in to track plants and see their flowering windows on the Seasons screen.'
+              : isTracked
+                ? 'This plant is shown in Tracked plants on the Seasons screen.'
+                : 'Track this plant to see its flowering window on the Seasons screen.'}
+          </Text>
+
+          {trackError ? (
+            <Text style={styles.trackError}>
+              {trackError}
+            </Text>
+          ) : null}
         </View>
 
 
@@ -851,6 +935,12 @@ const styles = StyleSheet.create({
   helper: {
     color: colors.leafGreen,
     fontSize: 14,
+    lineHeight: 22,
+  },
+
+  trackError: {
+    color: colors.pollenText,
+    fontSize: 15,
     lineHeight: 22,
   },
 
