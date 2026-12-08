@@ -261,7 +261,6 @@ export default function SubmitScreen() {
     return createHttpSubmissionApi(
       httpClient,
       createPhotoTransfer({
-        allowedOrigins: [],
         allowDevelopmentHttp: __DEV__,
       }),
     );

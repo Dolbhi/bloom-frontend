@@ -1,3 +1,4 @@
+import { ApiRequestError } from './authApi';
 import { apiBaseUrl } from './apiClient';
 import type {
   BloomNotification,
@@ -5,7 +6,6 @@ import type {
   NotificationDeviceResponse,
   NotificationDto,
 } from '../types/notification';
-import { mockNotifications } from '../data/mockNotifications';
 
 type NotificationPage = {
   next: string | null;
@@ -17,6 +17,22 @@ export type AuthenticatedRequest = <T>(
   path: string,
   options?: { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: unknown },
 ) => Promise<T>;
+
+/**
+ * The notification endpoints are not implemented by the backend yet
+ * (see CONTRACT.md section 6.6), so callers render an explicit
+ * "notifications unavailable" state instead of substituting mock data.
+ */
+export class NotificationsUnavailableError extends Error {
+  constructor() {
+    super('Notifications are not available right now.');
+    this.name = 'NotificationsUnavailableError';
+  }
+}
+
+function isNotFound(error: unknown): boolean {
+  return error instanceof ApiRequestError && error.status === 404;
+}
 
 function toBloomNotification(notification: NotificationDto): BloomNotification {
   return {
@@ -67,11 +83,8 @@ export function createNotificationApi(request: AuthenticatedRequest) {
           seenCursors.add(cursor);
         }
       } catch (error) {
-        if (
-          error instanceof Error &&
-          /(404|not found)/i.test(error.message)
-        ) {
-          return mockNotifications.map((notification) => ({ ...notification }));
+        if (isNotFound(error)) {
+          throw new NotificationsUnavailableError();
         }
         throw error;
       }
@@ -86,35 +99,19 @@ export function createNotificationApi(request: AuthenticatedRequest) {
     },
 
     async markNotificationRead(id: string): Promise<BloomNotification> {
-      try {
-        const notification = await request<NotificationDto>(
-          `/notifications/${encodeURIComponent(id)}/read/`,
-          { method: 'POST' },
-        );
-        return toBloomNotification(notification);
-      } catch (error) {
-        const mock = mockNotifications.find((notification) => notification.id === id);
-        if (mock && error instanceof Error && /(404|not found)/i.test(error.message)) {
-          return { ...mock, isRead: true, readAt: mock.readAt ?? new Date().toISOString() };
-        }
-        throw error;
-      }
+      const notification = await request<NotificationDto>(
+        `/notifications/${encodeURIComponent(id)}/read/`,
+        { method: 'POST' },
+      );
+      return toBloomNotification(notification);
     },
 
     async dismissNotification(id: string): Promise<BloomNotification> {
-      try {
-        const notification = await request<NotificationDto>(
-          `/notifications/${encodeURIComponent(id)}/dismiss/`,
-          { method: 'POST' },
-        );
-        return toBloomNotification(notification);
-      } catch (error) {
-        const mock = mockNotifications.find((notification) => notification.id === id);
-        if (mock && error instanceof Error && /(404|not found)/i.test(error.message)) {
-          return { ...mock, dismissedAt: new Date().toISOString() };
-        }
-        throw error;
-      }
+      const notification = await request<NotificationDto>(
+        `/notifications/${encodeURIComponent(id)}/dismiss/`,
+        { method: 'POST' },
+      );
+      return toBloomNotification(notification);
     },
   };
 }

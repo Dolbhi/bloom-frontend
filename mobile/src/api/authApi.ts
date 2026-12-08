@@ -42,6 +42,23 @@ type AuthTokens = {
 let accessToken: string | null = null;
 let refreshPromise: Promise<string | null> | null = null;
 
+/**
+ * An authenticated request that failed with a non-2xx HTTP status.
+ *
+ * The status is exposed so callers can distinguish expected conditions
+ * (such as an endpoint that is not implemented yet) without matching
+ * against human-readable error text.
+ */
+export class ApiRequestError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number,
+  ) {
+    super(message);
+    this.name = 'ApiRequestError';
+  }
+}
+
 export function setAccessToken(token: string | null) {
   accessToken = token;
 }
@@ -96,7 +113,7 @@ export async function authRequest<T>(
   retryAfterRefresh = true,
 ): Promise<T> {
   const response = await authRequestResponse(path, init, retryAfterRefresh);
-  if (!response.ok) throw new Error(await parseError(response));
+  if (!response.ok) throw new ApiRequestError(await parseError(response), response.status);
   if (response.status === 204) return undefined as T;
   return await response.json() as T;
 }

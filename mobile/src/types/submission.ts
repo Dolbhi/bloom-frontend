@@ -100,6 +100,16 @@ export interface SubmissionPlantSummary {
 }
 
 /**
+ * Photo summary returned with a submission.
+ */
+export interface SubmissionPhotoSummary {
+  id: string;
+  photo_url: string;
+  thumbnail_url: string;
+  created_at: string;
+}
+
+/**
  * Successful submission creation response.
  */
 export interface SubmissionCreateResponse {
@@ -107,7 +117,7 @@ export interface SubmissionCreateResponse {
   status: SubmissionStatus;
   revision: number;
   plant: SubmissionPlantSummary;
-  photos?: unknown[];
+  photos?: SubmissionPhotoSummary[];
   grouped?: boolean;
   message?: string | null;
   created_at: string;

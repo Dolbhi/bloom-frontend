@@ -5,7 +5,11 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 
 import { authRequest } from '@/api/authApi';
-import { createNotificationApi, type AuthenticatedRequest } from '@/api/notificationApi';
+import {
+  createNotificationApi,
+  NotificationsUnavailableError,
+  type AuthenticatedRequest,
+} from '@/api/notificationApi';
 import { BloomButton } from '@/components/BloomButton';
 import { BloomFilterChip } from '@/components/BloomFilterChip';
 import { BloomLogo } from '@/components/BloomLogo';
@@ -60,6 +64,7 @@ export default function AlertsScreen() {
   const [notifications, setNotifications] = useState<BloomNotification[]>([]);
   const [busyIds, setBusyIds] = useState<Set<string>>(() => new Set());
   const [loadingNotifications, setLoadingNotifications] = useState(false);
+  const [notificationsUnavailable, setNotificationsUnavailable] = useState(false);
   const [notificationError, setNotificationError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [linkError, setLinkError] = useState('');
@@ -84,17 +89,26 @@ export default function AlertsScreen() {
       if (!active) return;
       if (status !== 'authenticated') {
         setNotifications([]);
+        setNotificationsUnavailable(false);
         setLoadingNotifications(false);
         return;
       }
 
       setLoadingNotifications(true);
       setNotificationError(null);
+      setNotificationsUnavailable(false);
       try {
         const items = await api.listNotifications();
         if (active) setNotifications(items);
       } catch (requestError) {
-        if (active) setNotificationError(messageFor(requestError));
+        if (active) {
+          if (requestError instanceof NotificationsUnavailableError) {
+            setNotifications([]);
+            setNotificationsUnavailable(true);
+          } else {
+            setNotificationError(messageFor(requestError));
+          }
+        }
       } finally {
         if (active) setLoadingNotifications(false);
       }
@@ -221,6 +235,17 @@ export default function AlertsScreen() {
                 width="100%"
                 onPress={() => router.push('/profile/account')}
               />
+            </View>
+          ) : notificationsUnavailable ? (
+            <View style={styles.card}>
+              <Text accessibilityRole="header" style={styles.cardTitle}>Notifications unavailable</Text>
+              <Text style={styles.body}>
+                Bloom notifications are not available right now. This feature will appear here once
+                it is enabled.
+              </Text>
+              <Button mode="outlined" onPress={() => setReloadKey((key) => key + 1)}>
+                Retry
+              </Button>
             </View>
           ) : (
             <>
