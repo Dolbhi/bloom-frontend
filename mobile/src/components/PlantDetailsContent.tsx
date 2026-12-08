@@ -500,34 +500,28 @@ export function PlantDetailsContent({
               {submissionSummary}
             </Text>
           </View>
-
-          <BloomButton
-            label={trackLabel}
-            accessibilityLabel={trackLabel}
-            variant={isTracked ? 'secondary' : 'primary'}
-            width="100%"
-            disabled={trackBusy || authStatus === 'loading'}
-            onPress={() => void toggleTracking()}
-          />
-
-          <Text style={styles.helper}>
-            {authStatus !== 'authenticated'
-              ? 'Sign in to track plants and see their flowering windows on the Seasons screen.'
-              : isTracked
-                ? 'This plant is shown in Tracked plants on the Seasons screen.'
-                : 'Track this plant to see its flowering window on the Seasons screen.'}
-          </Text>
-
-          {trackError ? (
-            <Text style={styles.trackError}>
-              {trackError}
-            </Text>
-          ) : null}
         </View>
 
 
         {/* ====================================================
-            Section 2: Bloom prediction
+            Section 2: Photo gallery
+            ==================================================== */}
+
+        <Text
+          accessibilityRole="header"
+          style={styles.sectionTitle}
+        >
+          Photo gallery
+        </Text>
+
+        <PlantPhotoGallery
+          submissions={plant.submissions}
+          hasMore={plant.hasMoreSubmissions}
+        />
+
+
+        {/* ====================================================
+            Section 3: Bloom prediction
             ==================================================== */}
 
         <Text
@@ -654,7 +648,37 @@ export function PlantDetailsContent({
 
 
         {/* ====================================================
-            Section 3: Pollen information
+            Section 4: Track this plant
+            ==================================================== */}
+
+        <View style={styles.tracking}>
+          <BloomButton
+            label={trackLabel}
+            accessibilityLabel={trackLabel}
+            variant={isTracked ? 'secondary' : 'primary'}
+            width="100%"
+            disabled={trackBusy || authStatus === 'loading'}
+            onPress={() => void toggleTracking()}
+          />
+
+          <Text style={styles.helper}>
+            {authStatus !== 'authenticated'
+              ? 'Sign in to track plants and see their flowering windows on the Seasons screen.'
+              : isTracked
+                ? 'This plant is shown in Tracked plants on the Seasons screen.'
+                : 'Track this plant to see its flowering window on the Seasons screen.'}
+          </Text>
+
+          {trackError ? (
+            <Text style={styles.trackError}>
+              {trackError}
+            </Text>
+          ) : null}
+        </View>
+
+
+        {/* ====================================================
+            Section 5: Pollen information
             ==================================================== */}
 
         <View style={styles.informationCard}>
@@ -679,7 +703,7 @@ export function PlantDetailsContent({
 
 
         {/* ====================================================
-            Section 4: Plant description
+            Section 6: Plant description
             ==================================================== */}
 
         <Text
@@ -695,11 +719,6 @@ export function PlantDetailsContent({
 
 
         <Text accessibilityRole="header" style={styles.sectionTitle}>
-          Photo gallery
-        </Text>
-        <PlantPhotoGallery submissions={plant.submissions} hasMore={plant.hasMoreSubmissions} />
-
-        <Text accessibilityRole="header" style={styles.sectionTitle}>
           Where to find it
         </Text>
         <PlantLocationMap
@@ -711,7 +730,7 @@ export function PlantDetailsContent({
         </Text>
 
         {/* ====================================================
-            Section 6: Community sightings
+            Section 7: Community sightings
             ==================================================== */}
 
         <Text
@@ -767,7 +786,7 @@ export function PlantDetailsContent({
 
 
         {/* ====================================================
-            Section 7: Submit a sighting
+            Section 8: Submit a sighting
             ==================================================== */}
 
         <View style={styles.cta}>
@@ -885,6 +904,10 @@ const styles = StyleSheet.create({
   // ----------------------------------------------------------
 
   identity: {
+    gap: Spacing.two,
+  },
+
+  tracking: {
     gap: Spacing.two,
   },
 

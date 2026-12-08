@@ -2,20 +2,20 @@ import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
 import { router } from 'expo-router';
-import { BloomButton } from '../../components/BloomButton';
-import { BloomFilterChip } from '../../components/BloomFilterChip';
-import { BloomLogo } from '../../components/BloomLogo';
-import { BloomPollenWarning } from '../../components/BloomPollenWarning';
-import { BloomScreen } from '../../components/BloomScreen';
-import { Radii, Spacing } from '../../constants/theme';
-import { colors } from '../../theme/colors';
-import { displayTypography } from '../../theme/typography';
-import { useAuth } from '../../context/AuthContext';
-import { usePlantList } from '../../hooks/usePlantList';
-import { useTrackedPlants } from '../../hooks/useTrackedPlants';
-import { calendarMonths, monthNames } from '../../utils/calendar';
-import { getCalendar, type CalendarResponse, type CalendarSeason } from '../../api/calendarApi';
-import { PlantPreviewPhoto } from '../../components/PlantPreviewPhoto';
+import { BloomButton } from '../../../components/BloomButton';
+import { BloomFilterChip } from '../../../components/BloomFilterChip';
+import { BloomLogo } from '../../../components/BloomLogo';
+import { BloomPollenWarning } from '../../../components/BloomPollenWarning';
+import { BloomScreen } from '../../../components/BloomScreen';
+import { ControlSize, Radii, Spacing } from '../../../constants/theme';
+import { colors } from '../../../theme/colors';
+import { displayTypography } from '../../../theme/typography';
+import { useAuth } from '../../../context/AuthContext';
+import { usePlantList } from '../../../hooks/usePlantList';
+import { useTrackedPlants } from '../../../hooks/useTrackedPlants';
+import { calendarMonths, monthNames } from '../../../utils/calendar';
+import { getCalendar, type CalendarResponse, type CalendarSeason } from '../../../api/calendarApi';
+import { PlantPreviewPhoto } from '../../../components/PlantPreviewPhoto';
 
 const seasons = [
   { name: 'Summer', months: [12, 1, 2] },
@@ -176,7 +176,7 @@ export default function SeasonsScreen() {
             <Pressable
               key={plant.id}
               style={({ pressed }) => [styles.plantRow, pressed && styles.pressed]}
-              onPress={() => router.push({ pathname: '/plants/[id]', params: { id: plant.id } })}
+              onPress={() => router.push({ pathname: '/seasons/plants/[id]', params: { id: plant.id } })}
               accessibilityRole="button"
               accessibilityHint="Opens plant details"
             >
@@ -227,7 +227,7 @@ export default function SeasonsScreen() {
                   <Pressable
                     key={plant.id}
                     style={({ pressed }) => [styles.trackedPlant, pressed && styles.pressed]}
-                    onPress={() => router.push({ pathname: '/plants/[id]', params: { id: plant.id } })}
+                    onPress={() => router.push({ pathname: '/seasons/plants/[id]', params: { id: plant.id } })}
                     accessibilityRole="button"
                     accessibilityLabel={`Open ${plant.name} details`}
                     accessibilityHint="Opens plant details"
