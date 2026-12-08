@@ -36,6 +36,20 @@ export type DiscoveryMarker =
 // Approximate marker spacing in screen layout units.
 const CLUSTER_CELL_SIZE = 52;
 
+// Reported region spans drift slightly between pan events even when the
+// zoom has not changed. Snapping the derived cell size to discrete zoom
+// steps keeps the grid fixed, so pins cannot flip cells while panning.
+const CLUSTER_CELL_STEP = 2 ** (1 / 3);
+const CLUSTER_CELL_STEP_LOG = Math.log(CLUSTER_CELL_STEP);
+
+
+function stabilizeCellSize(cellSize: number): number {
+  return Math.exp(
+    Math.round(Math.log(cellSize) / CLUSTER_CELL_STEP_LOG) *
+      CLUSTER_CELL_STEP_LOG,
+  );
+}
+
 
 // ============================================================
 // Group sightings within a stable geographic grid
@@ -69,12 +83,16 @@ export function clusterMapPins(
     new Map<string, MapPin[]>();
 
   const longitudeCell =
-    (region.longitudeDelta / mapWidth) *
-    CLUSTER_CELL_SIZE;
+    stabilizeCellSize(
+      (region.longitudeDelta / mapWidth) *
+        CLUSTER_CELL_SIZE,
+    );
 
   const latitudeCell =
-    (region.latitudeDelta / mapHeight) *
-    CLUSTER_CELL_SIZE;
+    stabilizeCellSize(
+      (region.latitudeDelta / mapHeight) *
+        CLUSTER_CELL_SIZE,
+    );
 
   for (const pin of pins) {
     const cellX =
