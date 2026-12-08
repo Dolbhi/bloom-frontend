@@ -38,7 +38,7 @@ const CLUSTER_CELL_SIZE = 52;
 
 
 // ============================================================
-// Group sightings within screen-space grid cells
+// Group sightings within a stable geographic grid
 // ============================================================
 
 export function clusterMapPins(
@@ -68,30 +68,20 @@ export function clusterMapPins(
   const groups =
     new Map<string, MapPin[]>();
 
-  const west =
-    region.longitude -
-    region.longitudeDelta / 2;
+  const longitudeCell =
+    (region.longitudeDelta / mapWidth) *
+    CLUSTER_CELL_SIZE;
 
-  const north =
-    region.latitude +
-    region.latitudeDelta / 2;
+  const latitudeCell =
+    (region.latitudeDelta / mapHeight) *
+    CLUSTER_CELL_SIZE;
 
   for (const pin of pins) {
-    const x =
-      ((pin.lng - west) /
-        region.longitudeDelta) *
-      mapWidth;
-
-    const y =
-      ((north - pin.lat) /
-        region.latitudeDelta) *
-      mapHeight;
-
     const cellX =
-      Math.floor(x / CLUSTER_CELL_SIZE);
+      Math.floor(pin.lng / longitudeCell);
 
     const cellY =
-      Math.floor(y / CLUSTER_CELL_SIZE);
+      Math.floor(pin.lat / latitudeCell);
 
     const key = `${cellX}:${cellY}`;
 
