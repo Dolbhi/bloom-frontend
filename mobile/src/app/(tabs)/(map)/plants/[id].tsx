@@ -10,6 +10,7 @@ import { BloomScreen } from '../../../../components/BloomScreen';
 import { PlantPhotoGallery } from '../../../../components/PlantPhotoGallery';
 import { PhotoCredit } from '../../../../components/PhotoCredit';
 import { ReportSubmissionDialog } from '../../../../components/ReportSubmissionDialog';
+import { SuggestPlantEditDialog } from '../../../../components/SuggestPlantEditDialog';
 import { PlantLocationMap } from '../../../../components/PlantLocationMap';
 import { ControlSize, Radii, Spacing } from '../../../../constants/theme';
 import { colors } from '../../../../theme/colors';
@@ -576,6 +577,7 @@ function PlantDetails({
         <Text style={styles.bodyText}>
           {plant.description}
         </Text>
+        <SuggestPlantEditDialog plant={plant} />
         <Text style={styles.bodyText}>Growth habit: {plant.growthHabit ?? 'Unknown'}</Text>
         <Text style={styles.bodyText}>Family: {plant.family ?? 'Unknown'}</Text>
         <Text style={styles.bodyText}>Typical flowering months: {plant.typicalFloweringMonths?.length ? calendarMonths.filter(month => plant.typicalFloweringMonths?.includes(month.number)).map(month => month.name).join(', ') : 'Unavailable'}</Text>
