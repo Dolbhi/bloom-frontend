@@ -1,6 +1,6 @@
 import * as Location from 'expo-location';
 import { router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Keyboard, Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
 import { Dialog, Portal, Text } from 'react-native-paper';
@@ -108,6 +108,7 @@ export function DiscoveryMap({
     search: searchPlants,
     reset: resetPlantSearch,
   } = usePlantSearch();
+  const lastSubmittedQuery = useRef<string | null>(null);
 
   const searchQuery = query.trim().toLowerCase();
   const hasActiveSearch = searchQuery.length > 0;
@@ -181,6 +182,7 @@ export function DiscoveryMap({
   }
 
   function changeQuery(value: string) {
+    lastSubmittedQuery.current = null;
     setQuery(value);
     resetPlantSearch();
     clearLocationSearch();
@@ -189,17 +191,28 @@ export function DiscoveryMap({
     setSheetExpanded(false);
   }
 
-  function submitPlantSearch() {
+  const submitPlantSearch = useCallback((force = false) => {
     if (searchMethod !== 'plants') return;
     const normalised = query.trim();
     if (Array.from(normalised).length < 2) return;
+    if (!force && lastSubmittedQuery.current === normalised) return;
+    lastSubmittedQuery.current = normalised;
     Keyboard.dismiss();
     setSheetExpanded(true);
     void searchPlants(normalised);
-  }
+  }, [query, searchMethod, searchPlants]);
+
+  useEffect(() => {
+    const subscription = Keyboard.addListener(
+      'keyboardDidHide',
+      () => submitPlantSearch(),
+    );
+    return () => subscription.remove();
+  }, [submitPlantSearch]);
 
   function changeSearchMethod(method: SearchMethod) {
     if (locationBusy) return;
+    lastSubmittedQuery.current = query.trim();
     Keyboard.dismiss();
     setSearchMethod(method);
     setQuery('');
@@ -400,7 +413,7 @@ export function DiscoveryMap({
         return (
           <View style={styles.statusCard}>
             <Text accessibilityRole="alert" style={styles.body}>Could not search plants.</Text>
-            <BloomButton label="Retry search" width="100%" onPress={submitPlantSearch} />
+            <BloomButton label="Retry search" width="100%" onPress={() => submitPlantSearch(true)} />
           </View>
         );
       }
@@ -604,6 +617,7 @@ export function DiscoveryMap({
                 submitPlantSearch();
               }
             }}
+            onBlur={submitPlantSearch}
             placeholder={searchMethod === 'plants' ? 'Search plants by name' : 'Search a park or street'}
             accessibilityLabel={searchMethod === 'plants' ? 'Search plants' : 'Search locations'}
             disabled={locationBusy}

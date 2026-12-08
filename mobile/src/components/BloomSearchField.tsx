@@ -12,6 +12,7 @@ export type BloomSearchFieldProps = {
   accessibilityLabel: string;
   onClear?: () => void;
   onSubmit?: () => void;
+  onBlur?: () => void;
   disabled?: boolean;
 };
 
@@ -22,6 +23,7 @@ export function BloomSearchField({
   accessibilityLabel,
   onClear,
   onSubmit,
+  onBlur,
   disabled = false,
 }: BloomSearchFieldProps) {
   const input = useRef<ComponentRef<typeof TextInput>>(null);
@@ -55,6 +57,7 @@ export function BloomSearchField({
         returnKeyType="search"
         multiline={false}
         onSubmitEditing={disabled ? undefined : onSubmit}
+        onBlur={disabled ? undefined : onBlur}
         style={styles.input}
       />
       {showClear && (

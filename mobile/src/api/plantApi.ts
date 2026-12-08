@@ -720,7 +720,7 @@ export const plantApi: PlantApi = {
       PlantSearchRecord[] |
       PaginatedResponse<PlantSearchRecord>
     >(
-      `${plantsPath}/search/?q=${encodeURIComponent(normalised)}`,
+      `${plantsUrl}/search/?q=${encodeURIComponent(normalised)}`,
       signal,
     );
 
