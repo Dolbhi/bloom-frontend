@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Image, Linking, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Linking, StyleSheet, View } from 'react-native';
 import { Button, Text } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -13,56 +13,17 @@ import { BloomNotificationCard } from '@/components/BloomNotificationCard';
 import { BloomScreen } from '@/components/BloomScreen';
 import { Radii, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
-import { usePlantList } from '@/hooks/usePlantList';
 import { colors } from '@/theme/colors';
 import { displayTypography } from '@/theme/typography';
 import type { BloomNotification, NotificationKind } from '@/types/notification';
-import type { Plant, PollenLevel } from '@/types/plant';
 
 type NotificationFilter = 'all' | NotificationKind;
-type SampleCategory = 'All' | 'Blooms' | 'Pollen';
 
 const notificationFilters: { value: NotificationFilter; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'bloom_alert', label: 'Bloom' },
   { value: 'hay_fever_alert', label: 'Hay fever' },
   { value: 'system', label: 'System' },
-];
-
-const sampleCategories: SampleCategory[] = ['All', 'Blooms', 'Pollen'];
-
-const demoAlerts: {
-  id: string;
-  kind: Exclude<SampleCategory, 'All'>;
-  title: string;
-  detail: string;
-  plantIds: string[];
-  presentation: 'standard' | 'seasonNote';
-}[] = [
-  {
-    id: 'a',
-    kind: 'Blooms',
-    title: 'Cherry bloom activity nearby',
-    detail: 'Sample update: Cherry Blossom flowering in Carlton Gardens.',
-    plantIds: ['cherry-blossom'],
-    presentation: 'standard',
-  },
-  {
-    id: 'b',
-    kind: 'Pollen',
-    title: 'A breezy day ahead',
-    detail: 'Example pollen reminder only. Check a current trusted forecast.',
-    plantIds: [],
-    presentation: 'standard',
-  },
-  {
-    id: 'c',
-    kind: 'Blooms',
-    title: 'Watch the spring blooms',
-    detail: 'Sample update: Lilac and Dogwood are in the seasonal gallery.',
-    plantIds: ['common-lilac', 'pacific-dogwood'],
-    presentation: 'seasonNote',
-  },
 ];
 
 const externalResources = {
@@ -81,12 +42,6 @@ const externalResources = {
 
 type ResourceKey = keyof typeof externalResources;
 
-const pollenColors: Record<PollenLevel, { color: string; backgroundColor: string }> = {
-  Low: { color: colors.leafGreen, backgroundColor: colors.paleGreen },
-  Moderate: { color: colors.deepPlum, backgroundColor: colors.palePurple },
-  High: { color: colors.pollenText, backgroundColor: colors.pollenBackground },
-};
-
 const requestNotifications: AuthenticatedRequest = <T,>(
   path: string,
   options?: { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: unknown },
@@ -99,35 +54,8 @@ function messageFor(error: unknown) {
   return error instanceof Error ? error.message : 'Unable to load notifications.';
 }
 
-function PollenBadge({ level, label }: { level: PollenLevel; label: string }) {
-  return <Text style={[styles.badge, pollenColors[level]]}>{label}</Text>;
-}
-
-function PlantReference({ plant }: { plant: Plant }) {
-  return (
-    <View style={styles.plantReference}>
-      <View style={styles.plantInfo}>
-        <Image source={plant.photo} resizeMode="cover" style={styles.photo} accessible={false} aria-hidden />
-        <View style={styles.plantText}>
-          <Text style={styles.cardTitle}>{plant.name}</Text>
-          <PollenBadge level={plant.pollenLevel} label={`${plant.pollenLevel} pollen · Plant sample`} />
-        </View>
-      </View>
-      <BloomButton
-        label="Plant details"
-        accessibilityLabel={`View ${plant.name} details`}
-        variant="secondary"
-        width="100%"
-        onPress={() => router.push({ pathname: '/plants/[id]', params: { id: plant.id } })}
-      />
-    </View>
-  );
-}
-
 export default function AlertsScreen() {
   const { status } = useAuth();
-  const { plants, status: plantStatus, retry } = usePlantList();
-  const [sampleFilter, setSampleFilter] = useState<SampleCategory>('All');
   const [notificationFilter, setNotificationFilter] = useState<NotificationFilter>('all');
   const [notifications, setNotifications] = useState<BloomNotification[]>([]);
   const [busyIds, setBusyIds] = useState<Set<string>>(() => new Set());
@@ -199,10 +127,6 @@ export default function AlertsScreen() {
     }
   }, [api]);
 
-  const shown = demoAlerts.filter((alert) => sampleFilter === 'All' || alert.kind === sampleFilter);
-  const hasMissingReferences = Boolean(plants && shown.some((alert) =>
-    alert.plantIds.some((id) => !plants.some((plant) => plant.id === id)),
-  ));
   const visibleNotifications = notifications.filter(
     (notification) => notificationFilter === 'all' || notification.kind === notificationFilter,
   );
@@ -215,21 +139,20 @@ export default function AlertsScreen() {
       header={
         <View style={styles.header}>
           <BloomLogo />
-          <Text style={styles.eyebrow}>MELBOURNE · SAMPLE UPDATES</Text>
+          <Text style={styles.eyebrow}>MELBOURNE · BLOOM & POLLEN INFORMATION</Text>
           <Text accessibilityRole="header" style={displayTypography.screenHeading}>Alerts</Text>
-          <Text style={styles.body}>Explore sample bloom updates and pollen information for Melbourne.</Text>
+          <Text style={styles.body}>View pollen information and notifications for your Bloom account.</Text>
         </View>
       }
     >
       <View style={styles.sections}>
         <View style={styles.card}>
           <View style={styles.outlookTop}>
-            <Text style={styles.eyebrow}>EXAMPLE POLLEN OUTLOOK</Text>
-            <PollenBadge level="Moderate" label="Moderate · Example" />
+            <Text style={styles.eyebrow}>LIVE POLLEN OUTLOOK</Text>
           </View>
-          <Text accessibilityRole="header" style={displayTypography.sectionHeading}>Spring tree pollen</Text>
-          <Text style={styles.body}>Illustrative spring outlook. Check a trusted local forecast for current pollen conditions.</Text>
-          <Text style={styles.helper}>Live pollen readings and forecasts are unavailable in Bloom.</Text>
+          <Text accessibilityRole="header" style={displayTypography.sectionHeading}>Pollen forecast unavailable</Text>
+          <Text style={styles.body}>Bloom does not currently receive live pollen readings or forecasts.</Text>
+          <Text style={styles.helper}>Use the trusted Melbourne Pollen resource below for current conditions.</Text>
         </View>
 
         <View style={styles.alerts}>
@@ -280,63 +203,6 @@ export default function AlertsScreen() {
               {linkError}
             </Text>
           )}
-        </View>
-
-        <View style={styles.alerts}>
-          <Text accessibilityRole="header" style={displayTypography.sectionHeading}>Sample alerts</Text>
-          <View style={styles.filters}>
-            {sampleCategories.map((value) => (
-              <BloomFilterChip
-                key={value}
-                label={sampleFilter === value ? `✓ ${value}` : value}
-                accessibilityLabel={value === 'All' ? 'All sample alerts' : `${value} sample alerts`}
-                selected={sampleFilter === value}
-                selectedTreatment="solid"
-                onPress={() => setSampleFilter(value)}
-              />
-            ))}
-          </View>
-          {shown.map((alert) => {
-            const isSeasonNote = alert.presentation === 'seasonNote';
-            return (
-              <View key={alert.id} style={[styles.card, isSeasonNote && styles.seasonCard]}>
-                <View style={styles.alertHeading}>
-                  <MaterialCommunityIcons
-                    name={alert.kind === 'Pollen' ? 'weather-windy' : 'flower-outline'}
-                    size={22}
-                    color={isSeasonNote ? colors.white : colors.leafGreen}
-                    aria-hidden
-                  />
-                  <Text style={[styles.eyebrow, isSeasonNote && styles.inverse]}>
-                    {isSeasonNote ? 'SEASON NOTE' : `${alert.kind} · Sample notice`}
-                  </Text>
-                </View>
-                <Text accessibilityRole="header" style={isSeasonNote
-                  ? [displayTypography.sectionHeading, styles.inverse]
-                  : styles.cardTitle}>
-                  {alert.title}
-                </Text>
-                <Text style={[styles.body, isSeasonNote && styles.inverse]}>{alert.detail}</Text>
-                {alert.plantIds.map((id) => {
-                  const plant = plants?.find((candidate) => candidate.id === id);
-                  return plant && <PlantReference key={id} plant={plant} />;
-                })}
-              </View>
-            );
-          })}
-          {shown.some((alert) => alert.plantIds.length > 0) && plantStatus === 'loading' && (
-            <Text accessibilityLiveRegion="polite" style={styles.body}>Loading plant references…</Text>
-          )}
-          {shown.some((alert) => alert.plantIds.length > 0) && plantStatus === 'error' && (
-            <>
-              <Text accessibilityRole="alert" style={styles.body}>Couldn’t load plant references.</Text>
-              <BloomButton label="Retry" accessibilityLabel="Retry loading plant references" onPress={retry} />
-            </>
-          )}
-          {shown.some((alert) => alert.plantIds.length > 0) && plantStatus === 'empty' && (
-            <Text style={styles.body}>No sample plants are available for these alerts.</Text>
-          )}
-          {hasMissingReferences && <Text style={styles.body}>Some plant references are unavailable.</Text>}
         </View>
 
         <View style={styles.alerts}>
@@ -409,9 +275,6 @@ export default function AlertsScreen() {
             </>
           )}
         </View>
-        <Text style={styles.notice}>
-          Pollen outlook and sample alerts are illustrative. Notification preferences are unavailable in this version.
-        </Text>
       </View>
     </BloomScreen>
   );

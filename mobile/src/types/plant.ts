@@ -75,7 +75,7 @@ export type Plant = {
   // calculations are connected.
   distanceKm: number;
 
-  photo: ImageSourcePropType;
+  photo: ImageSourcePropType | null;
 
   // January = 1, December = 12.
   bloomMonths: number[];
@@ -83,9 +83,8 @@ export type Plant = {
   bloomWindow: string;
   bloomStatus: string;
 
-  // Illustrative until verified pollen
-  // information is available.
-  pollenLevel: PollenLevel;
+  // Pollen data is not returned by the current API.
+  pollenLevel?: PollenLevel;
 
   description: string;
   contributorNote: string;

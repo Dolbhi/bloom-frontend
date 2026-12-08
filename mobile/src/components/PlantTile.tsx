@@ -21,14 +21,20 @@ export function PlantTile({ plant, onPress, width = '100%' }: PlantTileProps) {
   const cardStyle = [styles.card, { width }];
   const content = (
     <>
-      <Image
-        source={plant.photo}
-        style={styles.image}
-        resizeMode="cover"
-        accessible={false}
-        aria-hidden
-        accessibilityIgnoresInvertColors
-      />
+      {plant.photo ? (
+        <Image
+          source={plant.photo}
+          style={styles.image}
+          resizeMode="cover"
+          accessible={false}
+          aria-hidden
+          accessibilityIgnoresInvertColors
+        />
+      ) : (
+        <View style={styles.imagePlaceholder}>
+          <Text style={styles.imagePlaceholderText}>No photograph</Text>
+        </View>
+      )}
       <View style={styles.content}>
         <Text style={styles.name}>{plant.name}</Text>
         {locationLine ? <Text style={styles.location}>{locationLine}</Text> : null}
@@ -78,6 +84,19 @@ const styles = StyleSheet.create({
     width: '100%',
     height: 98,
     borderRadius: Radii[20],
+  },
+  imagePlaceholder: {
+    width: '100%',
+    height: 98,
+    borderRadius: Radii[20],
+    backgroundColor: colors.paleGreen,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  imagePlaceholderText: {
+    color: colors.leafGreen,
+    fontFamily: 'NotoSans_400Regular',
+    fontSize: 14,
   },
   content: {
     paddingHorizontal: Spacing.twelve,

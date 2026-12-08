@@ -39,6 +39,9 @@ interface PlantRecord {
   scientific_name: string | null;
   description: string;
   hero_photo_url?: string | null;
+  family?: string | null;
+  growth_habit?: string | null;
+  flowering_months?: string[];
 }
 
 interface PredictionRecord {
@@ -425,7 +428,13 @@ function toPlant(
         prediction.start,
         prediction.end,
       )
-    : [];
+    : (record.flowering_months ?? [])
+        .map((month) => Number(month))
+        .filter((month) =>
+          Number.isInteger(month) &&
+          month >= 1 &&
+          month <= 12,
+        );
 
   return {
     id: String(record.id),
@@ -440,18 +449,18 @@ function toPlant(
       record.description ||
       'No plant description available.',
 
-    // Existing compatibility fields.
-    // These are not verified classification
-    // or geographic information.
-    category: 'Trees',
+    category:
+      /shrub|bush/i.test(record.growth_habit ?? '')
+        ? 'Shrubs'
+        : /flower|herb|vine/i.test(record.growth_habit ?? '')
+          ? 'Flowers'
+          : 'Trees',
 
-    location: 'Location unavailable',
+    location: 'Location not provided',
 
     distanceKm: 0,
 
-    photo: heroPhotoUrl
-      ? { uri: heroPhotoUrl }
-      : require('../../assets/mock/cherry.jpg'),
+    photo: heroPhotoUrl ? { uri: heroPhotoUrl } : null,
 
     hasRealPhoto: heroPhotoUrl !== null,
 
@@ -465,9 +474,8 @@ function toPlant(
       prediction?.status ??
       'Unknown',
 
-    // Retained for compatibility with other
-    // screens. Not a verified pollen risk.
-    pollenLevel: 'High',
+    // Pollen levels are intentionally omitted:
+    // CONTRACT.md 6.4 has no pollen provider endpoint.
 
     contributorNote:
       'No contributor notes available',

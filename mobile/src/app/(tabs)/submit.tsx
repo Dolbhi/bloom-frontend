@@ -1,8 +1,8 @@
 
 import {
-  useEffect,
   useRef,
   useState,
+  useMemo,
   type ComponentProps,
 } from 'react';
 
@@ -26,7 +26,11 @@ import { BloomFilterChip } from '../../components/BloomFilterChip';
 import { BloomLogo } from '../../components/BloomLogo';
 import { BloomScreen } from '../../components/BloomScreen';
 import { LocationPicker } from '../../components/LocationPicker';
-import { SubmissionStatusCard } from '../../components/SubmissionStatusCard';
+import { useAuth } from '../../context/AuthContext';
+import { authRequest } from '../../api/authApi';
+import { createHttpSubmissionApi } from '../../api/httpSubmissionApi';
+import { createPhotoTransfer } from '../../api/photoTransfer';
+import type { SubmissionHttpClient } from '../../api/httpSubmissionApi';
 
 // Theme and styling
 import { ControlSize, Radii, Spacing } from '../../constants/theme';
@@ -45,17 +49,9 @@ import {
   validateSubmissionCreateRequest,
 } from '../../utils/submissionValidation';
 
-// Services
-import {
-  submissionQueueStorage,
-} from '../../services/submissionQueueStorage';
-
 // Types
 import type { PlantLocation } from '../../types/location';
 import type { SubmissionPhoto } from '../../api/submissionApi';
-import type {
-  SubmissionQueueItem,
-} from '../../types/submissionQueue';
 
 
 // ============================================================
@@ -67,26 +63,6 @@ type WindowEnd = 'start' | 'end';
 const cameraAvailable =
   Platform.OS === 'android' ||
   Platform.OS === 'ios';
-
-/**
- * Development-only account identifier.
- *
- * Replace this with the authenticated user's ID
- * when the shared authentication service is available.
- */
-const LOCAL_TEST_OWNER =
-  'dddddddd-0000-4000-8000-000000000002';
-
-const localQueueAvailable =
-  __DEV__ && submissionQueueStorage.persistent;
-
-function createLocalTestId(): string {
-  const time = Date.now()
-    .toString(16)
-    .padStart(12, '0');
-
-  return `dddddddd-0000-4000-8000-${time}`;
-}
 
 function describeWindow(
   start: Month | null,
@@ -261,6 +237,36 @@ function Field({
 // ============================================================
 
 export default function SubmitScreen() {
+  const { status: authStatus, user } = useAuth();
+  const submissionApi = useMemo(() => {
+    const httpClient: SubmissionHttpClient = {
+      async request(configuration) {
+        const body = await authRequest<unknown>(configuration.path, {
+          method: configuration.method,
+          body: configuration.body === undefined
+            ? undefined
+            : JSON.stringify(configuration.body),
+          signal: configuration.signal,
+        });
+        const status =
+          configuration.path === '/plants/search/?q=' ||
+          configuration.method === 'GET'
+            ? 200
+            : configuration.path === '/submissions/' ||
+                configuration.path === '/uploads/presign/'
+              ? 201
+              : 200;
+        return { status, body };
+      },
+    };
+
+    return createHttpSubmissionApi(
+      httpClient,
+      createPhotoTransfer({
+        allowedOrigins: [],
+      }),
+    );
+  }, []);
 
   // ----------------------------------------------------------
   // Photograph state
@@ -322,25 +328,9 @@ export default function SubmitScreen() {
     useState<'missing' | 'ready' | null>(null);
 
 
-  // ----------------------------------------------------------
-  // Persistent submission queue state
-  // ----------------------------------------------------------
-
-  const [savedItems, setSavedItems] =
-    useState<SubmissionQueueItem[]>([]);
-
   const [saving, setSaving] = useState(false);
-  const [restoring, setRestoring] =
-    useState(localQueueAvailable);
-
   const [saveMessage, setSaveMessage] = useState('');
   const [saveError, setSaveError] = useState('');
-
-  const saveActive = useRef(false);
-
-  // Prevent repeatedly saving an unchanged form
-  // during the current screen session.
-  const lastSavedSignature = useRef<string | null>(null);
 
 
   // ----------------------------------------------------------
@@ -364,43 +354,6 @@ export default function SubmitScreen() {
 
 
   // ==========================================================
-  // Restore saved submissions
-  // ==========================================================
-
-  useEffect(() => {
-    if (!localQueueAvailable) {
-      return;
-    }
-
-    let mounted = true;
-
-    submissionQueueStorage
-      .list(LOCAL_TEST_OWNER)
-      .then((items) => {
-        if (mounted) {
-          setSavedItems(items);
-        }
-      })
-      .catch(() => {
-        if (mounted) {
-          setSaveError(
-            'Saved test submissions could not be loaded.',
-          );
-        }
-      })
-      .finally(() => {
-        if (mounted) {
-          setRestoring(false);
-        }
-      });
-
-    return () => {
-      mounted = false;
-    };
-  }, []);
-
-
-  // ==========================================================
   // Photograph selection
   // ==========================================================
 
@@ -409,7 +362,7 @@ export default function SubmitScreen() {
   ) => {
     if (
       pickerOpen.current ||
-      saveActive.current ||
+      saving ||
       (source === 'camera' && !cameraAvailable)
     ) {
       return;
@@ -507,7 +460,7 @@ export default function SubmitScreen() {
   // ==========================================================
 
   const removePhoto = () => {
-    if (saveActive.current) {
+    if (saving) {
       return;
     }
 
@@ -584,17 +537,24 @@ export default function SubmitScreen() {
 
 
   // ==========================================================
-  // Save sighting to persistent local storage
+  // Publish sighting through the live submission API
   // ==========================================================
 
-  const saveSighting = async () => {
+  const submitSighting = async () => {
     if (
-      !localQueueAvailable ||
-      saveActive.current ||
-      restoring ||
+      saving ||
       picking ||
       pickerOpen.current
     ) {
+      return;
+    }
+
+    if (authStatus !== 'authenticated' || !user?.is_email_verified) {
+      setSaveError(
+        authStatus === 'authenticated'
+          ? 'Verify your email address before submitting a sighting.'
+          : 'Sign in and verify your account before submitting a sighting.',
+      );
       return;
     }
 
@@ -641,8 +601,7 @@ export default function SubmitScreen() {
       description,
     };
 
-    // Validate using the existing contract rules.
-    // The actual photograph key is issued during delivery.
+    // Validate the request before requesting upload authorisation.
     const validation =
       validateSubmissionCreateRequest({
         ...payload,
@@ -659,47 +618,27 @@ export default function SubmitScreen() {
       return;
     }
 
-    const signature = JSON.stringify({
-      payload,
-      photo: selectedPhoto,
-    });
-
-    if (lastSavedSignature.current === signature) {
-      setSaveMessage(
-        'This sighting has already been saved on this device.',
-      );
-
-      return;
-    }
-
-    saveActive.current = true;
     setSaving(true);
 
     try {
-      const saved =
-        await submissionQueueStorage.saveNew({
-          id: createLocalTestId(),
-          ownerId: LOCAL_TEST_OWNER,
-          payload,
-          photo: selectedPhoto,
-        });
-
-      lastSavedSignature.current = signature;
-
-      setSavedItems((previous) => [
-        saved,
-        ...previous,
-      ]);
-
+      const authorisation = await submissionApi.presignPhoto(selectedPhoto.metadata);
+      await submissionApi.uploadPhoto(authorisation, selectedPhoto);
+      const created = await submissionApi.createSubmission({
+        ...payload,
+        photo_key: authorisation.photo_key,
+      });
       setSaveMessage(
-        'Test sighting saved on this device. Nothing has been sent to the backend.',
+        created.grouped
+          ? created.message || 'Your photograph was added to an existing sighting.'
+          : 'Sighting submitted successfully.',
       );
-    } catch {
+    } catch (error) {
       setSaveError(
-        'The sighting could not be saved. Your form has been retained.',
+        error instanceof Error
+          ? error.message
+          : 'The sighting could not be submitted.',
       );
     } finally {
-      saveActive.current = false;
       setSaving(false);
     }
   };
@@ -947,45 +886,38 @@ export default function SubmitScreen() {
               Development-only submission fields
               ================================================== */}
 
-          {localQueueAvailable && (
-            <View style={styles.field}>
-              <Text style={styles.label}>
-                Flowering dates for submission
-              </Text>
-
-              <Text style={styles.caption}>
-                Enter the actual flowering dates if known.
-                Both dates are required to save a submission
-                for delivery. Use the format YYYY-MM-DD.
-              </Text>
-
-              <Field
-                label="Flowering start date"
-                required
-                value={bloomStart}
-                disabled={saving}
-                onChangeText={(value) => {
-                  setBloomStart(value);
-                  setSaveMessage('');
-                  setSaveError('');
-                }}
-                placeholder="YYYY-MM-DD"
-              />
-
-              <Field
-                label="Flowering end date"
-                required
-                value={bloomEnd}
-                disabled={saving}
-                onChangeText={(value) => {
-                  setBloomEnd(value);
-                  setSaveMessage('');
-                  setSaveError('');
-                }}
-                placeholder="YYYY-MM-DD"
-              />
-            </View>
-          )}
+          <View style={styles.field}>
+            <Text style={styles.label}>
+              Flowering dates
+            </Text>
+            <Text style={styles.caption}>
+              Enter both dates for the live submission. Use YYYY-MM-DD.
+            </Text>
+            <Field
+              label="Flowering start date"
+              required
+              value={bloomStart}
+              disabled={saving}
+              onChangeText={(value) => {
+                setBloomStart(value);
+                setSaveMessage('');
+                setSaveError('');
+              }}
+              placeholder="YYYY-MM-DD"
+            />
+            <Field
+              label="Flowering end date"
+              required
+              value={bloomEnd}
+              disabled={saving}
+              onChangeText={(value) => {
+                setBloomEnd(value);
+                setSaveMessage('');
+                setSaveError('');
+              }}
+              placeholder="YYYY-MM-DD"
+            />
+          </View>
 
 
           {/* ==================================================
@@ -1049,109 +981,36 @@ export default function SubmitScreen() {
           )}
 
           <Text style={styles.caption}>
-            Previewing checks your information locally.
-            Backend publication is not connected yet.
+            Live publication uses your signed-in Bloom account.
           </Text>
 
+          <BloomButton
+            label={saving ? 'Submitting sighting...' : 'Submit sighting'}
+            width="100%"
+            disabled={saving || picking}
+            onPress={() => {
+              void submitSighting();
+            }}
+          />
 
-          {/* ==================================================
-              Section 9: Persistent local submission
-              Development only
-              ================================================== */}
+          {saveError !== '' && (
+            <Text
+              accessibilityRole="alert"
+              accessibilityLiveRegion="polite"
+              style={styles.error}
+            >
+              {saveError}
+            </Text>
+          )}
 
-          {localQueueAvailable && (
-            <View style={styles.queueSection}>
-              <View style={styles.notice}>
-                <Text style={styles.noticeText}>
-                  Development testing: sightings are saved
-                  locally under a test account. Backend
-                  delivery is not connected.
-                </Text>
-              </View>
-
-              <BloomButton
-                label={
-                  saving
-                    ? 'Saving sighting...'
-                    : restoring
-                      ? 'Loading saved sightings...'
-                      : 'Save test sighting'
-                }
-                width="100%"
-                disabled={
-                  saving ||
-                  picking ||
-                  restoring
-                }
-                onPress={() => {
-                  void saveSighting();
-                }}
-              />
-
-              {saveError !== '' && (
-                <Text
-                  accessibilityRole="alert"
-                  accessibilityLiveRegion="polite"
-                  style={styles.error}
-                >
-                  {saveError}
-                </Text>
-              )}
-
-              {saveMessage !== '' && (
-                <View style={styles.notice}>
-                  <Text
-                    accessibilityLiveRegion="polite"
-                    style={styles.noticeText}
-                  >
-                    {saveMessage}
-                  </Text>
-                </View>
-              )}
-
-
-              {/* ==============================================
-                  Section 10: Saved submission status
-                  ============================================== */}
-
+          {saveMessage !== '' && (
+            <View style={styles.notice}>
               <Text
-                accessibilityRole="header"
-                style={styles.queueHeading}
+                accessibilityLiveRegion="polite"
+                style={styles.noticeText}
               >
-                Saved test sightings ({savedItems.length})
+                {saveMessage}
               </Text>
-
-              {restoring && (
-                <Text style={styles.caption}>
-                  Loading saved sightings...
-                </Text>
-              )}
-
-              {!restoring && savedItems.length === 0 && (
-                <Text style={styles.caption}>
-                  No saved sightings yet.
-                </Text>
-              )}
-
-              {savedItems.map((item) => (
-                <SubmissionStatusCard
-                  key={item.id}
-                  item={item}
-                  busy
-                  simulation
-                  onRetry={() => {}}
-                />
-              ))}
-
-              {savedItems.length > 0 && (
-                <Text style={styles.caption}>
-                  Your saved sightings and photographs
-                  are retained on this device. Delivery
-                  and retry will become available when
-                  the authenticated submission API is
-                  connected.
-                </Text>
-              )}
             </View>
           )}
 

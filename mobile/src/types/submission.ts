@@ -107,5 +107,8 @@ export interface SubmissionCreateResponse {
   status: SubmissionStatus;
   revision: number;
   plant: SubmissionPlantSummary;
+  photos?: unknown[];
+  grouped?: boolean;
+  message?: string | null;
   created_at: string;
 }

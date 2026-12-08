@@ -49,7 +49,11 @@ export function MapPreview({ featured, onOpenPlant }: { featured: Plant; onOpenP
         style={({ pressed }) => [styles.selectedCard, pressed && styles.pressed]}
       >
         <View style={styles.cardHeader}>
-          <Image source={featured.photo} style={styles.thumbnail} accessible={false} aria-hidden />
+          {featured.photo ? (
+            <Image source={featured.photo} style={styles.thumbnail} accessible={false} aria-hidden />
+          ) : (
+            <View style={styles.thumbnailPlaceholder} aria-hidden />
+          )}
           <View style={styles.plantNames}>
             <Text style={styles.featuredName}>{featured.name}</Text>
             <Text style={styles.scientificName}>{featured.scientificName}</Text>
@@ -94,6 +98,12 @@ const styles = StyleSheet.create({
   selectedCard: { padding: Spacing.twelve, borderRadius: Radii[20], backgroundColor: colors.white, gap: Spacing.two, elevation: 2 },
   cardHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.two },
   thumbnail: { width: 44, height: 60, borderRadius: Radii[12] },
+  thumbnailPlaceholder: {
+    width: 44,
+    height: 60,
+    borderRadius: Radii[12],
+    backgroundColor: colors.paleGreen,
+  },
   plantNames: { flex: 1, minWidth: 0, gap: Spacing.one },
   featuredName: { color: colors.deepPlum, fontFamily: 'NotoSans_700Bold', fontSize: 16 },
   scientificName: { color: colors.leafGreen, fontSize: 12, fontStyle: 'italic' },

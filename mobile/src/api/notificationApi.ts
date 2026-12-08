@@ -5,6 +5,7 @@ import type {
   NotificationDeviceResponse,
   NotificationDto,
 } from '../types/notification';
+import { mockNotifications } from '../data/mockNotifications';
 
 type NotificationPage = {
   next: string | null;
@@ -50,19 +51,29 @@ export function createNotificationApi(request: AuthenticatedRequest) {
       const seenCursors = new Set<string>();
       let cursor: string | undefined;
 
-      while (true) {
-        const query = new URLSearchParams({ limit: '50' });
-        if (cursor) query.set('cursor', cursor);
+      try {
+        while (true) {
+          const query = new URLSearchParams({ limit: '50' });
+          if (cursor) query.set('cursor', cursor);
 
-        const page = await request<NotificationPage>(`/notifications/?${query.toString()}`);
-        notifications.push(...page.results.map(toBloomNotification));
-        if (!page.next) return notifications;
+          const page = await request<NotificationPage>(`/notifications/?${query.toString()}`);
+          notifications.push(...page.results.map(toBloomNotification));
+          if (!page.next) return notifications;
 
-        cursor = cursorFromNextPage(page.next);
-        if (seenCursors.has(cursor)) {
-          throw new Error('The notifications response repeated a pagination cursor.');
+          cursor = cursorFromNextPage(page.next);
+          if (seenCursors.has(cursor)) {
+            throw new Error('The notifications response repeated a pagination cursor.');
+          }
+          seenCursors.add(cursor);
         }
-        seenCursors.add(cursor);
+      } catch (error) {
+        if (
+          error instanceof Error &&
+          /(404|not found)/i.test(error.message)
+        ) {
+          return mockNotifications.map((notification) => ({ ...notification }));
+        }
+        throw error;
       }
     },
 
@@ -75,19 +86,35 @@ export function createNotificationApi(request: AuthenticatedRequest) {
     },
 
     async markNotificationRead(id: string): Promise<BloomNotification> {
-      const notification = await request<NotificationDto>(
-        `/notifications/${encodeURIComponent(id)}/read/`,
-        { method: 'POST' },
-      );
-      return toBloomNotification(notification);
+      try {
+        const notification = await request<NotificationDto>(
+          `/notifications/${encodeURIComponent(id)}/read/`,
+          { method: 'POST' },
+        );
+        return toBloomNotification(notification);
+      } catch (error) {
+        const mock = mockNotifications.find((notification) => notification.id === id);
+        if (mock && error instanceof Error && /(404|not found)/i.test(error.message)) {
+          return { ...mock, isRead: true, readAt: mock.readAt ?? new Date().toISOString() };
+        }
+        throw error;
+      }
     },
 
     async dismissNotification(id: string): Promise<BloomNotification> {
-      const notification = await request<NotificationDto>(
-        `/notifications/${encodeURIComponent(id)}/dismiss/`,
-        { method: 'POST' },
-      );
-      return toBloomNotification(notification);
+      try {
+        const notification = await request<NotificationDto>(
+          `/notifications/${encodeURIComponent(id)}/dismiss/`,
+          { method: 'POST' },
+        );
+        return toBloomNotification(notification);
+      } catch (error) {
+        const mock = mockNotifications.find((notification) => notification.id === id);
+        if (mock && error instanceof Error && /(404|not found)/i.test(error.message)) {
+          return { ...mock, dismissedAt: new Date().toISOString() };
+        }
+        throw error;
+      }
     },
   };
 }

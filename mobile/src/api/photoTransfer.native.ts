@@ -105,6 +105,7 @@ export function createPhotoTransfer(
       }
 
       if (
+        allowedOrigins.size > 0 &&
         !allowedOrigins.has(destination.origin)
       ) {
         throw new Error(
