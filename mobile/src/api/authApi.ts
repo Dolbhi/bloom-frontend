@@ -42,6 +42,30 @@ type AuthTokens = {
 let accessToken: string | null = null;
 let refreshPromise: Promise<string | null> | null = null;
 
+type SessionExpiredListener = () => void;
+const sessionExpiredListeners =
+  new Set<SessionExpiredListener>();
+
+/**
+ * Subscribe to session expiry detected while refreshing an
+ * authenticated request. AuthContext uses this to reflect the sign-out
+ * that authRequestResponse performs when a refresh cannot succeed.
+ */
+export function onSessionExpired(
+  listener: SessionExpiredListener,
+): () => void {
+  sessionExpiredListeners.add(listener);
+  return () => {
+    sessionExpiredListeners.delete(listener);
+  };
+}
+
+function notifySessionExpired() {
+  for (const listener of sessionExpiredListeners) {
+    listener();
+  }
+}
+
 /**
  * An authenticated request that failed with a non-2xx HTTP status.
  *
@@ -100,6 +124,7 @@ export async function authRequestResponse(
     const refreshed = await refreshAccessToken();
     if (!refreshed) {
       await signOut();
+      notifySessionExpired();
       throw new Error('Your session has expired. Please sign in again.');
     }
     return authRequestResponse(path, init, false);

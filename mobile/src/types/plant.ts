@@ -69,6 +69,9 @@ export type Plant = {
   scientificName: string;
   category: PlantCategory;
 
+  // Whether the signed-in user tracks this plant.
+  isTracked?: boolean;
+
   location?: string;
 
   // Only present when a real distance is known.

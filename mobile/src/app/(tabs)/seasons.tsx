@@ -10,7 +10,9 @@ import { BloomScreen } from '../../components/BloomScreen';
 import { ControlSize, Radii, Spacing } from '../../constants/theme';
 import { colors } from '../../theme/colors';
 import { displayTypography } from '../../theme/typography';
+import { useAuth } from '../../context/AuthContext';
 import { usePlantList } from '../../hooks/usePlantList';
+import { useTrackedPlants } from '../../hooks/useTrackedPlants';
 import { calendarMonths, monthNames } from '../../utils/calendar';
 import { getCalendar, type CalendarResponse, type CalendarSeason } from '../../api/calendarApi';
 import { PlantPreviewPhoto } from '../../components/PlantPreviewPhoto';
@@ -128,7 +130,13 @@ function SelectorRow({ label, selectedKey, children }: {
 
 export default function SeasonsScreen() {
   const [selection, setSelection] = useState<CalendarSelection>({ month: 11 });
+  const { status: authStatus } = useAuth();
   const { status, plants, retry } = usePlantList();
+  const {
+    status: trackedStatus,
+    plants: trackedPlants,
+    retry: retryTracked,
+  } = useTrackedPlants(authStatus === 'authenticated');
   const [calendar, setCalendar] = useState<CalendarResponse | null>(null);
   const [calendarStatus, setCalendarStatus] = useState<'loading' | 'success' | 'error'>('loading');
 
@@ -255,38 +263,70 @@ export default function SeasonsScreen() {
           )))}
         </View>
 
-        {plants && <View style={styles.section}>
-          <Text accessibilityRole="header" style={displayTypography.sectionHeading}>Flowering windows</Text>
+        <View style={styles.section}>
+          <Text accessibilityRole="header" style={displayTypography.sectionHeading}>Tracked plants</Text>
           <View style={[styles.card, styles.timelineCard]}>
-            {plants.map((plant) => (
-              <View key={plant.id} style={styles.section}>
-                <View style={styles.timelineTitle}>
-                  <Text style={styles.plantName}>{plant.name}</Text>
-                  <Text style={styles.meta}>{plant.bloomWindow}</Text>
-                </View>
-                <View style={styles.timeline} aria-hidden>
-                  {calendarMonths.map(({ name, number }) => (
-                    <View key={name} style={[
-                      styles.monthMarker,
-                      selectedMonths.includes(number) && styles.selectedMarker,
-                    ]}>
-                      <View style={[
-                        styles.monthBar,
-                        plant.bloomMonths.includes(number) && styles.floweringBar,
-                      ]} />
-                    </View>
-                  ))}
-                </View>
+            {authStatus === 'loading' ? (
+              <Text style={styles.empty}>Loading tracked plants…</Text>
+            ) : authStatus !== 'authenticated' ? (
+              <Text style={styles.empty}>
+                Sign in to track plants and see when they flower. Open a plant from the map, then tap “Track this plant”.
+              </Text>
+            ) : trackedStatus === 'loading' || trackedStatus === 'guest' ? (
+              <Text style={styles.empty}>Loading tracked plants…</Text>
+            ) : trackedStatus === 'error' ? (
+              <View style={styles.trackedStatus}>
+                <Text style={styles.empty}>Couldn’t load your tracked plants.</Text>
+                <BloomButton
+                  label="Retry"
+                  accessibilityLabel="Retry loading tracked plants"
+                  onPress={retryTracked}
+                />
               </View>
-            ))}
-            <View style={styles.timeline} aria-hidden>
-              {calendarMonths.map(({ name, initial }) => <Text key={name} style={styles.monthInitial}>{initial}</Text>)}
-            </View>
-            <Text style={styles.body}>
-              Example windows run January to December. Taller bars show flowering months, and outlines mark the selected period. Weather and location can affect flowering.
-            </Text>
+            ) : trackedStatus === 'empty' || !trackedPlants || trackedPlants.length === 0 ? (
+              <Text style={styles.empty}>
+                You aren’t tracking any plants yet. Open a plant from the map and tap “Track this plant” to add it here.
+              </Text>
+            ) : (
+              <>
+                {trackedPlants.map((plant) => (
+                  <Pressable
+                    key={plant.id}
+                    style={({ pressed }) => [styles.trackedPlant, pressed && styles.pressed]}
+                    onPress={() => router.push({ pathname: '/plants/[id]', params: { id: plant.id } })}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Open ${plant.name} details`}
+                    accessibilityHint="Opens plant details"
+                  >
+                    <View style={styles.timelineTitle}>
+                      <Text style={styles.plantName}>{plant.name}</Text>
+                      <Text style={styles.meta}>{plant.bloomWindow}</Text>
+                    </View>
+                    <View style={styles.timeline} aria-hidden>
+                      {calendarMonths.map(({ name, number }) => (
+                        <View key={name} style={[
+                          styles.monthMarker,
+                          selectedMonths.includes(number) && styles.selectedMarker,
+                        ]}>
+                          <View style={[
+                            styles.monthBar,
+                            plant.bloomMonths.includes(number) && styles.floweringBar,
+                          ]} />
+                        </View>
+                      ))}
+                    </View>
+                  </Pressable>
+                ))}
+                <View style={styles.timeline} aria-hidden>
+                  {calendarMonths.map(({ name, initial }) => <Text key={name} style={styles.monthInitial}>{initial}</Text>)}
+                </View>
+                <Text style={styles.body}>
+                  Tracking a plant adds it to this panel. Taller bars show the flowering months for your tracked plants, and outlines mark the selected period. Weather and location can affect flowering.
+                </Text>
+              </>
+            )}
           </View>
-        </View>}
+        </View>
 
         <View style={styles.section}>
           <Text accessibilityRole="header" style={displayTypography.sectionHeading}>Coming up next</Text>
@@ -343,6 +383,8 @@ const styles = StyleSheet.create({
   chevron: { fontSize: 24, color: colors.purple },
   empty: { color: colors.deepPlum, fontSize: 16, lineHeight: 24, padding: Spacing.three },
   timelineCard: { padding: Spacing.three, gap: Spacing.three },
+  trackedStatus: { gap: Spacing.twelve },
+  trackedPlant: { gap: Spacing.twelve },
   timelineTitle: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', gap: Spacing.one },
   timeline: { flexDirection: 'row', gap: Spacing.half },
   monthMarker: { flex: 1, minWidth: 0, height: 16, borderWidth: 1, borderColor: 'transparent', borderRadius: Radii[8], paddingHorizontal: 1, justifyContent: 'center' },
