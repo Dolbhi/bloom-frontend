@@ -10,7 +10,7 @@ import type { PlantPhoto, PlantSubmission } from '../types/plant';
 type Entry = PlantPhoto & { key: string };
 function GalleryImage({ uri, label, large = false }: { uri: string; label: string; large?: boolean }) {
   const [failed, setFailed] = useState(false);
-  return failed ? <View style={[styles.placeholder, large && styles.large]}><Text style={styles.body}>Photograph unavailable</Text></View> :
+  return failed ? <View style={large ? styles.largePlaceholder : styles.placeholder}><Text style={styles.body}>Photograph unavailable</Text></View> :
     <Image source={{ uri }} accessibilityLabel={label} style={large ? styles.large : styles.thumb} resizeMode={large ? 'contain' : 'cover'} onError={() => setFailed(true)} />;
 }
 
@@ -48,9 +48,11 @@ function PhotoViewer({
   onClose: () => void;
 }) {
   const pager = useRef<ComponentRef<typeof ScrollView>>(null);
+  const positionedKey = useRef<string | null>(null);
   const [index, setIndex] = useState(initialIndex);
   const [pageSize, setPageSize] = useState({ width: 0, height: 0 });
   const { width: pageWidth, height: pageHeight } = pageSize;
+  const pageKey = `${pageWidth}x${pageHeight}`;
 
   function showPhoto(nextIndex: number) {
     const clamped = Math.min(photos.length - 1, Math.max(0, nextIndex));
@@ -60,7 +62,14 @@ function PhotoViewer({
 
   function syncIndex(offsetX: number) {
     if (!pageWidth) return;
-    setIndex(Math.min(photos.length - 1, Math.max(0, Math.round(offsetX / pageWidth))));
+    const nextIndex = Math.min(photos.length - 1, Math.max(0, Math.round(offsetX / pageWidth)));
+    setIndex((current) => (current === nextIndex ? current : nextIndex));
+  }
+
+  function positionPager() {
+    if (positionedKey.current === pageKey || !pageWidth) return;
+    positionedKey.current = pageKey;
+    pager.current?.scrollTo({ x: index * pageWidth, animated: false });
   }
 
   return (
@@ -70,22 +79,26 @@ function PhotoViewer({
       </View>
       <View
         style={styles.viewerBody}
-        onLayout={(event) =>
-          setPageSize({
-            width: event.nativeEvent.layout.width,
-            height: event.nativeEvent.layout.height,
-          })
-        }
+        onLayout={(event) => {
+          const { width, height } = event.nativeEvent.layout;
+          const rounded = { width: Math.round(width), height: Math.round(height) };
+          setPageSize((current) =>
+            current.width === rounded.width && current.height === rounded.height
+              ? current
+              : rounded,
+          );
+        }}
       >
         {pageWidth > 0 && pageHeight > 0 && (
           <ScrollView
-            key={`${pageWidth}x${pageHeight}`}
+            key={pageKey}
             ref={pager}
             horizontal
             pagingEnabled
             showsHorizontalScrollIndicator={false}
             scrollEventThrottle={16}
-            contentOffset={{ x: index * pageWidth, y: 0 }}
+            style={{ width: pageWidth, height: pageHeight }}
+            onContentSizeChange={positionPager}
             onScroll={(event) => syncIndex(event.nativeEvent.contentOffset.x)}
             onMomentumScrollEnd={(event) => syncIndex(event.nativeEvent.contentOffset.x)}
           >
@@ -147,13 +160,14 @@ const styles = StyleSheet.create({
   container: { gap: 12 }, strip: { gap: 12, paddingBottom: 8 },
   thumb: { width: 112, height: 112, borderRadius: 12, backgroundColor: colors.paleGreen },
   placeholder: { width: 112, height: 112, borderRadius: 12, backgroundColor: colors.paleGreen, justifyContent: 'center', padding: 8 },
+  largePlaceholder: { flex: 1, width: '100%', alignItems: 'center', justifyContent: 'center', padding: 8 },
   body: { color: colors.deepPlum, fontSize: 15, lineHeight: 23, fontFamily: 'NotoSans_400Regular' },
   heading: { color: colors.deepPlum, fontSize: 20, fontFamily: 'NotoSans_700Bold' },
   viewer: { flex: 1, backgroundColor: colors.petalWhite },
   viewerHeader: { paddingHorizontal: 16, paddingVertical: 12 },
   viewerBody: { flex: 1, justifyContent: 'center' },
-  page: { justifyContent: 'center' },
-  large: { flex: 1, width: '100%', backgroundColor: colors.paleGreen },
+  page: { justifyContent: 'center', flexShrink: 0 },
+  large: { flex: 1, width: '100%' },
   arrow: {
     position: 'absolute',
     top: '50%',
