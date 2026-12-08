@@ -321,7 +321,7 @@ export default function SeasonsScreen() {
                   {calendarMonths.map(({ name, initial }) => <Text key={name} style={styles.monthInitial}>{initial}</Text>)}
                 </View>
                 <Text style={styles.body}>
-                  Tracking a plant adds it to this panel. Taller bars show the predicted flowering months for your tracked plants, and outlines mark the selected period. Weather and location can affect flowering.
+                  Tracking a plant adds it to this panel. Taller bars show the flowering months for your tracked plants, and outlines mark the selected period. Weather and location can affect flowering.
                 </Text>
               </>
             )}

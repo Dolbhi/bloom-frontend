@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { plantApi } from '../api/plantApi';
 import type { Plant } from '../types/plant';
@@ -12,18 +12,29 @@ export function useTrackedPlants(enabled: boolean) {
     enabled ? { status: 'loading' } : { status: 'guest' },
   );
 
+  // Identifies the newest request so a response that resolves after a
+  // sign-out, account change or blur cannot overwrite newer state.
+  const latestRequest = useRef(0);
+
   const load = useCallback(async () => {
     if (!enabled) {
       setState({ status: 'guest' });
       return;
     }
 
+    const requestId = latestRequest.current + 1;
+    latestRequest.current = requestId;
+
     try {
       const plants = await plantApi.listTrackedPlants();
+
+      if (requestId !== latestRequest.current) return;
+
       setState(plants.length
         ? { status: 'success', plants }
         : { status: 'empty' });
     } catch {
+      if (requestId !== latestRequest.current) return;
       setState({ status: 'error' });
     }
   }, [enabled]);
@@ -31,8 +42,9 @@ export function useTrackedPlants(enabled: boolean) {
   useFocusEffect(
     useCallback(() => {
       if (!enabled) {
+        latestRequest.current += 1;
         setState({ status: 'guest' });
-        return;
+        return undefined;
       }
 
       setState((current) =>
@@ -41,6 +53,10 @@ export function useTrackedPlants(enabled: boolean) {
           : { status: 'loading' },
       );
       void load();
+
+      return () => {
+        latestRequest.current += 1;
+      };
     }, [enabled, load]),
   );
 

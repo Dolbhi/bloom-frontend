@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   getCurrentUser,
+  onSessionExpired,
   restoreSession,
   signOut,
   type User,
@@ -47,6 +48,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     })();
     return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    return onSessionExpired(() => {
+      setUser(null);
+      setStatus('guest');
+    });
   }, []);
 
   const logout = useCallback(async () => {

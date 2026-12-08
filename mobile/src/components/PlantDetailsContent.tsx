@@ -146,6 +146,25 @@ type PlantDetailsState =
     };
 
 
+function getTrackLabel({
+  trackBusy,
+  authStatus,
+  isTracked,
+}: {
+  trackBusy: boolean;
+  authStatus: 'loading' | 'guest' | 'authenticated';
+  isTracked: boolean;
+}): string {
+  if (trackBusy) return 'Saving…';
+  if (authStatus === 'loading') return 'Checking tracking status…';
+  if (authStatus !== 'authenticated') return 'Sign in to track this plant';
+
+  return isTracked
+    ? 'Stop tracking this plant'
+    : 'Track this plant';
+}
+
+
 // ============================================================
 // Main plant details component
 // ============================================================
@@ -177,6 +196,9 @@ export function PlantDetailsContent({
 
   const [trackError, setTrackError] =
     useState<string | null>(null);
+
+  const [reloadKey, setReloadKey] =
+    useState(0);
 
   const { status } = state;
 
@@ -210,8 +232,10 @@ export function PlantDetailsContent({
   // Load plant information
   // ----------------------------------------------------------
 
+  // Refetch when authentication resolves or changes so isTracked is
+  // accurate for the current account instead of staying guest/stale.
   useEffect(() => {
-    if (status !== 'loading') {
+    if (authStatus === 'loading') {
       return;
     }
 
@@ -248,7 +272,7 @@ export function PlantDetailsContent({
     return () => {
       active = false;
     };
-  }, [id, status]);
+  }, [id, authStatus, reloadKey]);
 
 
   // ----------------------------------------------------------
@@ -279,6 +303,7 @@ export function PlantDetailsContent({
                   ? { status: 'loading' }
                   : current,
               );
+              setReloadKey((key) => key + 1);
             }}
           />
         )}
@@ -338,15 +363,11 @@ export function PlantDetailsContent({
 
   const isTracked = plant.isTracked === true;
 
-  const trackLabel = trackBusy
-    ? 'Saving…'
-    : authStatus === 'loading'
-      ? 'Checking tracking status…'
-      : authStatus !== 'authenticated'
-        ? 'Sign in to track this plant'
-        : isTracked
-          ? 'Stop tracking this plant'
-          : 'Track this plant';
+  const trackLabel = getTrackLabel({
+    trackBusy,
+    authStatus,
+    isTracked,
+  });
 
   async function toggleTracking() {
     if (authStatus !== 'authenticated') {

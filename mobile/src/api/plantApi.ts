@@ -2,6 +2,8 @@ import {
   authRequest,
   authRequestResponse,
 } from './authApi';
+import { apiBaseUrl } from './apiClient';
+import { monthNames } from '../utils/calendar';
 import type {
   Plant,
   PlantPhoto,
@@ -102,18 +104,13 @@ interface PlantDetailRecord extends PlantRecord {
 // API configuration
 // ============================================================
 
-const API_URL =
-  process.env.EXPO_PUBLIC_API_URL?.trim();
+const plantsPath = '/plants';
+const trackedPlantsPath = '/plants/tracked/';
+const plantsUrl = `${apiBaseUrl}${plantsPath}`;
 
-if (!API_URL) {
-  throw new Error(
-    'EXPO_PUBLIC_API_URL must be configured ' +
-    'in mobile/.env.local with a non-blank API URL.',
-  );
-}
-
-const plantsUrl =
-  `${API_URL.replace(/\/+$/, '')}/plants`;
+// Bound cursor pagination so a malfunctioning backend
+// cannot keep the client looping indefinitely.
+const MAX_TRACKED_PLANT_PAGES = 100;
 
 const previewPhotoRequests =
   new Map<string, Promise<string | null>>();
@@ -135,6 +132,43 @@ async function getJson<T>(
   }
 
   return (await response.json()) as T;
+}
+
+
+// ============================================================
+// Pagination handling
+// ============================================================
+
+/**
+ * Extract only the cursor from a server-supplied pagination link.
+ *
+ * The link is never requested directly so a caller's bearer token is
+ * never forwarded to a host named by the response. The cursor is rebuilt
+ * against the configured API base URL instead.
+ */
+function cursorFromTrackedPlantsNextPage(
+  next: string,
+): string {
+  let cursor: string | null;
+
+  try {
+    cursor = new URL(next, `${apiBaseUrl}/`)
+      .searchParams.get('cursor');
+  } catch {
+    throw new Error(
+      'The tracked plants response contained ' +
+      'an invalid pagination link.',
+    );
+  }
+
+  if (!cursor) {
+    throw new Error(
+      'The tracked plants response omitted ' +
+      'its pagination cursor.',
+    );
+  }
+
+  return cursor;
 }
 
 
@@ -271,6 +305,59 @@ function getBloomMonths(
   }
 
   return months;
+}
+
+function formatMonthRange(
+  start: number,
+  end: number,
+): string {
+  const startName = monthNames[start - 1];
+
+  return start === end
+    ? startName
+    : `${startName}–${monthNames[end - 1]}`;
+}
+
+/**
+ * Derive a human-readable flowering label from calendar months.
+ *
+ * Used when the API supplies species flowering months but no
+ * sighting-based prediction summary.
+ */
+function formatBloomMonths(
+  months: number[],
+): string | null {
+  const uniqueMonths = [...new Set(months)]
+    .sort((left, right) => left - right);
+
+  if (uniqueMonths.length === 0) {
+    return null;
+  }
+
+  const ranges: string[] = [];
+  let rangeStart = uniqueMonths[0];
+  let rangeEnd = uniqueMonths[0];
+
+  for (
+    let index = 1;
+    index < uniqueMonths.length;
+    index += 1
+  ) {
+    const month = uniqueMonths[index];
+
+    if (month === rangeEnd + 1) {
+      rangeEnd = month;
+      continue;
+    }
+
+    ranges.push(formatMonthRange(rangeStart, rangeEnd));
+    rangeStart = month;
+    rangeEnd = month;
+  }
+
+  ranges.push(formatMonthRange(rangeStart, rangeEnd));
+
+  return `Flowers ${ranges.join(', ')}`;
 }
 
 function toPrediction(
@@ -480,6 +567,7 @@ function toPlant(
 
     bloomWindow:
       prediction?.summary ??
+      formatBloomMonths(bloomMonths) ??
       'No bloom data available',
 
     bloomStatus:
@@ -543,9 +631,28 @@ export const plantApi: PlantApi = {
   // ----------------------------------------------------------
 
   async getPlantById(id) {
-    const response = await authRequestResponse(
-      `/plants/${encodeURIComponent(id)}`,
-    );
+    const path =
+      `${plantsPath}/${encodeURIComponent(id)}`;
+
+    const fetchAnonymous = () =>
+      fetch(
+        `${apiBaseUrl}${path}`,
+        { headers: { Accept: 'application/json' } },
+      );
+
+    let response: Response;
+
+    try {
+      response = await authRequestResponse(path);
+
+      if (response.status === 401) {
+        response = await fetchAnonymous();
+      }
+    } catch {
+      // Plant details are public. If the stored bearer token cannot be
+      // refreshed, retry anonymously instead of making the screen fail.
+      response = await fetchAnonymous();
+    }
 
     if (response.status === 404) {
       return null;
@@ -570,28 +677,59 @@ export const plantApi: PlantApi = {
 
   async listTrackedPlants() {
     const records: PlantRecord[] = [];
-    const seen = new Set<string>();
-    let next: string | null = '/plants/tracked/';
+    const seenCursors = new Set<string>();
+    let cursor: string | undefined;
+    let page = 0;
 
-    while (next && !seen.has(next)) {
-      seen.add(next);
+    while (true) {
+      if (page >= MAX_TRACKED_PLANT_PAGES) {
+        throw new Error(
+          'Tracked plants pagination exceeded the page limit.',
+        );
+      }
+      page += 1;
+
+      const query = new URLSearchParams({
+        limit: '50',
+      });
+      if (cursor) query.set('cursor', cursor);
 
       const response: PlantRecord[] |
         PaginatedResponse<PlantRecord> =
-        await authRequest(next);
+        await authRequest<PlantRecord[] |
+          PaginatedResponse<PlantRecord>>(
+            `${trackedPlantsPath}?${query.toString()}`,
+          );
 
       if (Array.isArray(response)) {
         records.push(...response);
-        next = null;
-      } else {
-        if (!Array.isArray(response?.results)) {
-          throw new Error(
-            'Unexpected tracked plants response.',
-          );
-        }
-        records.push(...response.results);
-        next = response.next;
+        break;
       }
+
+      if (!Array.isArray(response?.results)) {
+        throw new Error(
+          'Unexpected tracked plants response.',
+        );
+      }
+
+      records.push(...response.results);
+
+      if (!response.next) {
+        break;
+      }
+
+      const nextCursor =
+        cursorFromTrackedPlantsNextPage(response.next);
+
+      if (seenCursors.has(nextCursor)) {
+        throw new Error(
+          'The tracked plants response repeated ' +
+          'a pagination cursor.',
+        );
+      }
+
+      seenCursors.add(nextCursor);
+      cursor = nextCursor;
     }
 
     return records.map(
@@ -601,14 +739,14 @@ export const plantApi: PlantApi = {
 
   async trackPlant(id) {
     await authRequest(
-      `/plants/${encodeURIComponent(id)}/track/`,
+      `${plantsPath}/${encodeURIComponent(id)}/track/`,
       { method: 'POST' },
     );
   },
 
   async untrackPlant(id) {
     await authRequest(
-      `/plants/${encodeURIComponent(id)}/track/`,
+      `${plantsPath}/${encodeURIComponent(id)}/track/`,
       { method: 'DELETE' },
     );
   },
