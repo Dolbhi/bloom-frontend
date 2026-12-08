@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Dialog, Portal, Text } from 'react-native-paper';
 import { router } from 'expo-router';
@@ -12,6 +12,7 @@ import { MapBottomSheet } from './MapBottomSheet';
 import { PlantTile } from './PlantTile';
 
 import { Radii, Spacing } from '../constants/theme';
+import { usePlantSearch } from '../hooks/usePlantSearch';
 import { colors } from '../theme/colors';
 import type { DiscoveryMapProps } from '../types/map';
 import {
@@ -40,6 +41,13 @@ export function DiscoveryMap({
   const [filters, setFilters] = useState<BloomFilterValues>(emptyBloomFilters);
   const [filterDialogVisible, setFilterDialogVisible] = useState(false);
   const { height } = useWindowDimensions();
+  const {
+    status: plantSearchStatus,
+    results: plantSearchResults,
+    search: searchPlants,
+    reset: resetPlantSearch,
+  } = usePlantSearch();
+  const lastSubmittedQuery = useRef<string | null>(null);
 
   const searchQuery = query.trim().toLowerCase();
   const activeFilters = hasActiveBloomFilters(filters);
@@ -64,10 +72,47 @@ export function DiscoveryMap({
   const collapsedHeight = Math.min(180, Math.max(120, height * 0.2));
   const expandedHeight = Math.max(collapsedHeight + 60, Math.min(height * 0.78, 680));
 
+  const serverSearchComplete =
+    plantSearchStatus === 'success' || plantSearchStatus === 'empty';
+  const searchLoading =
+    plantSearchStatus === 'loading' ||
+    (!serverSearchComplete && plantStatus === 'loading');
+  const searchFailed =
+    plantSearchStatus === 'error' ||
+    (!serverSearchComplete && plantStatus === 'error');
+  const displayedPlants = serverSearchComplete ? plantSearchResults : filteredPlants;
+
+  const submitPlantSearch = useCallback((force = false) => {
+    if (searchMethod !== 'plants') return;
+    const normalised = query.trim();
+    if (Array.from(normalised).length < 2) return;
+    if (!force && lastSubmittedQuery.current === normalised) return;
+    lastSubmittedQuery.current = normalised;
+    Keyboard.dismiss();
+    setExpanded(true);
+    void searchPlants(normalised);
+  }, [query, searchMethod, searchPlants]);
+
+  useEffect(() => {
+    const subscription = Keyboard.addListener(
+      'keyboardDidHide',
+      () => submitPlantSearch(),
+    );
+    return () => subscription.remove();
+  }, [submitPlantSearch]);
+
+  function changeQuery(value: string) {
+    lastSubmittedQuery.current = null;
+    setQuery(value);
+    resetPlantSearch();
+  }
+
   function changeSearchMethod(method: SearchMethod) {
+    lastSubmittedQuery.current = query.trim();
     Keyboard.dismiss();
     setSearchMethod(method);
     setQuery('');
+    resetPlantSearch();
     setExpanded(false);
   }
 
@@ -110,9 +155,9 @@ export function DiscoveryMap({
         <View style={styles.searchCard}>
           <BloomSearchField
             value={query}
-            onChangeText={(value) => {
-              setQuery(value);
-            }}
+            onChangeText={changeQuery}
+            onSubmit={submitPlantSearch}
+            onBlur={submitPlantSearch}
             placeholder={searchMethod === 'plants' ? 'Search plants by name' : 'Search a park or street'}
             accessibilityLabel={searchMethod === 'plants' ? 'Search plants' : 'Search locations'}
           />
@@ -154,19 +199,29 @@ export function DiscoveryMap({
             <View style={styles.results}>
               <Text style={styles.eyebrow}>PLANT RESULTS</Text>
               <Text accessibilityRole="header" style={styles.sheetTitle}>Results for “{query.trim()}”</Text>
-              {plantStatus === 'loading' ? (
-                <Text accessibilityLiveRegion="polite" style={styles.body}>Loading plant matches…</Text>
-              ) : plantStatus === 'error' ? (
+              {searchLoading ? (
+                <Text accessibilityLiveRegion="polite" style={styles.body}>
+                  {plantSearchStatus === 'loading' ? 'Searching plants…' : 'Loading plant matches…'}
+                </Text>
+              ) : searchFailed ? (
                 <View style={styles.statusCard}>
-                  <Text accessibilityRole="alert" style={styles.body}>Could not load plants.</Text>
-                  <BloomButton label="Retry plants" width="100%" onPress={onRetryPlants} />
+                  <Text accessibilityRole="alert" style={styles.body}>
+                    {plantSearchStatus === 'error' ? 'Could not search plants.' : 'Could not load plants.'}
+                  </Text>
+                  <BloomButton
+                    label={plantSearchStatus === 'error' ? 'Retry search' : 'Retry plants'}
+                    width="100%"
+                    onPress={plantSearchStatus === 'error' ? () => submitPlantSearch(true) : onRetryPlants}
+                  />
                 </View>
-              ) : plantStatus === 'empty' || filteredPlants.length === 0 ? (
+              ) : displayedPlants.length === 0 ? (
                 <Text style={styles.body}>No plants match this search. Try another common or scientific name.</Text>
               ) : (
                 <>
-                  <Text style={styles.resultCount}>{filteredPlants.length} matching plants</Text>
-                  {filteredPlants.map((plant) => (
+                  <Text style={styles.resultCount}>
+                    {displayedPlants.length} matching {displayedPlants.length === 1 ? 'plant' : 'plants'}
+                  </Text>
+                  {displayedPlants.map((plant) => (
                     <PlantTile
                       key={plant.id}
                       plant={plant}

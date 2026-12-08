@@ -1,6 +1,6 @@
 import * as Location from 'expo-location';
 import { router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Keyboard, Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
 import { Dialog, Portal, Text } from 'react-native-paper';
@@ -17,6 +17,7 @@ import { PlantTile } from './PlantTile';
 import { PlantDetailsContent } from './PlantDetailsContent';
 
 import { Radii, Spacing } from '../constants/theme';
+import { usePlantSearch } from '../hooks/usePlantSearch';
 import { colors } from '../theme/colors';
 import type { PlantSightingLocation } from '../types/plant';
 import {
@@ -101,6 +102,13 @@ export function DiscoveryMap({
   const [locationMessage, setLocationMessage] = useState<string | null>(null);
   const [filters, setFilters] = useState<BloomFilterValues>(emptyBloomFilters);
   const [filterDialogVisible, setFilterDialogVisible] = useState(false);
+  const {
+    status: plantSearchStatus,
+    results: plantSearchResults,
+    search: searchPlants,
+    reset: resetPlantSearch,
+  } = usePlantSearch();
+  const lastSubmittedQuery = useRef<string | null>(null);
 
   const searchQuery = query.trim().toLowerCase();
   const hasActiveSearch = searchQuery.length > 0;
@@ -174,18 +182,41 @@ export function DiscoveryMap({
   }
 
   function changeQuery(value: string) {
+    lastSubmittedQuery.current = null;
     setQuery(value);
+    resetPlantSearch();
     clearLocationSearch();
     setSelectedPinId(null);
     setOverlappingIds([]);
     setSheetExpanded(false);
   }
 
+  const submitPlantSearch = useCallback((force = false) => {
+    if (searchMethod !== 'plants') return;
+    const normalised = query.trim();
+    if (Array.from(normalised).length < 2) return;
+    if (!force && lastSubmittedQuery.current === normalised) return;
+    lastSubmittedQuery.current = normalised;
+    Keyboard.dismiss();
+    setSheetExpanded(true);
+    void searchPlants(normalised);
+  }, [query, searchMethod, searchPlants]);
+
+  useEffect(() => {
+    const subscription = Keyboard.addListener(
+      'keyboardDidHide',
+      () => submitPlantSearch(),
+    );
+    return () => subscription.remove();
+  }, [submitPlantSearch]);
+
   function changeSearchMethod(method: SearchMethod) {
     if (locationBusy) return;
+    lastSubmittedQuery.current = query.trim();
     Keyboard.dismiss();
     setSearchMethod(method);
     setQuery('');
+    resetPlantSearch();
     clearLocationSearch();
     setSelectedPinId(null);
     setOverlappingIds([]);
@@ -279,6 +310,7 @@ export function DiscoveryMap({
     setSelectedPinId(null);
     setOverlappingIds([]);
     setQuery('');
+    resetPlantSearch();
     clearLocationSearch();
     setSheetExpanded(false);
     mapRef.current?.animateToRegion(DEFAULT_DISCOVERY_REGION, 400);
@@ -374,26 +406,46 @@ export function DiscoveryMap({
 
   function renderSearchResults() {
     if (searchMethod === 'plants') {
-      if (plantStatus === 'loading') {
-        return <Text accessibilityLiveRegion="polite" style={styles.body}>Loading plant matches…</Text>;
+      if (plantSearchStatus === 'loading') {
+        return <Text accessibilityLiveRegion="polite" style={styles.body}>Searching plants…</Text>;
       }
-      if (plantStatus === 'error') {
+      if (plantSearchStatus === 'error') {
         return (
           <View style={styles.statusCard}>
-            <Text accessibilityRole="alert" style={styles.body}>Could not load plants.</Text>
-            <BloomButton label="Retry plants" width="100%" onPress={onRetryPlants} />
+            <Text accessibilityRole="alert" style={styles.body}>Could not search plants.</Text>
+            <BloomButton label="Retry search" width="100%" onPress={() => submitPlantSearch(true)} />
           </View>
         );
       }
-      if (plantStatus === 'empty' || filteredPlants.length === 0) {
+
+      const serverSearchComplete =
+        plantSearchStatus === 'success' || plantSearchStatus === 'empty';
+
+      if (!serverSearchComplete) {
+        if (plantStatus === 'loading') {
+          return <Text accessibilityLiveRegion="polite" style={styles.body}>Loading plant matches…</Text>;
+        }
+        if (plantStatus === 'error') {
+          return (
+            <View style={styles.statusCard}>
+              <Text accessibilityRole="alert" style={styles.body}>Could not load plants.</Text>
+              <BloomButton label="Retry plants" width="100%" onPress={onRetryPlants} />
+            </View>
+          );
+        }
+      }
+
+      const results = serverSearchComplete ? plantSearchResults : filteredPlants;
+
+      if (results.length === 0) {
         return <Text style={styles.body}>No plants match this search. Try another common or scientific name.</Text>;
       }
       return (
         <View style={styles.plantResults}>
           <Text style={styles.resultCount}>
-            {filteredPlants.length} matching {filteredPlants.length === 1 ? 'plant' : 'plants'}
+            {results.length} matching {results.length === 1 ? 'plant' : 'plants'}
           </Text>
-          {filteredPlants.map((plant) => (
+          {results.map((plant) => (
             <PlantTile
               key={plant.id}
               plant={plant}
@@ -559,8 +611,13 @@ export function DiscoveryMap({
             value={query}
             onChangeText={changeQuery}
             onSubmit={() => {
-              if (searchMethod === 'locations') void searchLocation();
+              if (searchMethod === 'locations') {
+                void searchLocation();
+              } else {
+                submitPlantSearch();
+              }
             }}
+            onBlur={submitPlantSearch}
             placeholder={searchMethod === 'plants' ? 'Search plants by name' : 'Search a park or street'}
             accessibilityLabel={searchMethod === 'plants' ? 'Search plants' : 'Search locations'}
             disabled={locationBusy}
