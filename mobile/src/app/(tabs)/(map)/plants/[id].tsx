@@ -9,6 +9,7 @@ import { BloomButton } from '../../../../components/BloomButton';
 import { BloomScreen } from '../../../../components/BloomScreen';
 import { PlantPhotoGallery } from '../../../../components/PlantPhotoGallery';
 import { PhotoCredit } from '../../../../components/PhotoCredit';
+import { ReportSubmissionDialog } from '../../../../components/ReportSubmissionDialog';
 import { PlantLocationMap } from '../../../../components/PlantLocationMap';
 import { ControlSize, Radii, Spacing } from '../../../../constants/theme';
 import { colors } from '../../../../theme/colors';
@@ -123,6 +124,7 @@ function CommunitySightingCard({
         </Text>
       </View>
 
+      <ReportSubmissionDialog submissionId={submission.id} />
     </View>
   );
 }
