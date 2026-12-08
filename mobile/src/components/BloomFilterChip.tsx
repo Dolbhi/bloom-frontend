@@ -12,6 +12,7 @@ export type BloomFilterChipProps = {
   disabled?: boolean;
   accessibilityLabel?: string;
   labelFontSize?: number;
+  flexible?: boolean;
 };
 
 const treatments = {
@@ -30,11 +31,13 @@ export function BloomFilterChip({
   disabled = false,
   accessibilityLabel = label,
   labelFontSize,
+  flexible = false,
 }: BloomFilterChipProps) {
   const [focused, setFocused] = useState(false);
   const treatment = treatments[selected ? selectedTreatment : 'unselected'];
   const fontSize = labelFontSize ?? DEFAULT_LABEL_FONT_SIZE;
-  const horizontalPadding = Spacing.twelve + treatments.unselected.borderWidth - treatment.borderWidth;
+  const basePadding = flexible ? Spacing.one : Spacing.twelve;
+  const horizontalPadding = basePadding + treatments.unselected.borderWidth - treatment.borderWidth;
 
   return (
     <Pressable
@@ -47,6 +50,7 @@ export function BloomFilterChip({
       onBlur={Platform.OS === 'web' ? () => setFocused(false) : undefined}
       style={({ pressed }) => [
         styles.chip,
+        flexible && styles.flexible,
         {
           backgroundColor: treatment.background,
           borderColor: treatment.border,
@@ -57,7 +61,10 @@ export function BloomFilterChip({
         !disabled && focused && styles.focused,
       ]}
     >
-      <Text style={[styles.label, { color: treatment.text, fontSize, lineHeight: fontSize * 1.2 }]}>
+      <Text
+        numberOfLines={flexible ? 1 : undefined}
+        style={[styles.label, { color: treatment.text, fontSize, lineHeight: fontSize * 1.2 }]}
+      >
         {label}
       </Text>
     </Pressable>
@@ -75,6 +82,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: Spacing.twelve,
     paddingVertical: Spacing.two,
+  },
+  flexible: {
+    flexGrow: 1,
+    flexBasis: 0,
+    minWidth: 0,
   },
   label: {
     fontFamily: 'NotoSans_700Bold',

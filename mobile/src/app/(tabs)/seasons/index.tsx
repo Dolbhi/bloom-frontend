@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
 import { router } from 'expo-router';
 import { BloomButton } from '../../../components/BloomButton';
@@ -24,105 +24,33 @@ const seasons = [
   { name: 'Spring', months: [9, 10, 11] },
 ] as const;
 
+const MONTH_COLUMNS = 6;
+
 type CalendarSelection = { month: number } | { season: typeof seasons[number] };
 
-function SelectorRow({ label, selectedKey, children }: {
+type ChipItem = { key: string; chip: ReactNode };
+
+function SelectorSection({ label, items, columns }: {
   label: string;
-  selectedKey?: string;
-  children: { key: string; chip: ReactNode }[];
+  items: ChipItem[];
+  columns: number;
 }) {
-  const scrollView = useRef<ComponentRef<typeof ScrollView>>(null);
-  const offset = useRef(0);
-  const itemBounds = useRef(new Map<string, { x: number; width: number }>());
-  const [viewportWidth, setViewportWidth] = useState(0);
-  const [contentWidth, setContentWidth] = useState(0);
-  const [scrollX, setScrollX] = useState(0);
-  const [focusedControl, setFocusedControl] = useState<'previous' | 'next'>();
-  const maxScroll = Math.max(0, contentWidth - viewportWidth);
-  const hasOverflow = viewportWidth > 0 && maxScroll > 1;
-  const hasPrevious = hasOverflow && scrollX > 1;
-  const hasNext = hasOverflow && scrollX < maxScroll - 1;
-
-  const revealSelection = useCallback(() => {
-    const bounds = selectedKey === undefined ? undefined : itemBounds.current.get(selectedKey);
-    if (!bounds || !viewportWidth || !contentWidth) return;
-    const start = bounds.x - Spacing.one;
-    const end = bounds.x + bounds.width + Spacing.one;
-    const current = offset.current;
-    const target = start < current ? start : end > current + viewportWidth ? end - viewportWidth : current;
-    if (Math.abs(target - current) > 1) {
-      scrollView.current?.scrollTo({ x: Math.min(maxScroll, Math.max(0, target)), animated: false });
-    }
-  }, [selectedKey, viewportWidth, contentWidth, maxScroll]);
-
-  useEffect(() => {
-    revealSelection();
-  }, [revealSelection]);
+  const rows: ChipItem[][] = [];
+  for (let index = 0; index < items.length; index += columns) {
+    rows.push(items.slice(index, index + columns));
+  }
 
   return (
-    <View>
-      <View style={styles.selectorHeader}>
-        <Text style={styles.controlLabel}>{label}</Text>
-        {hasOverflow && (
-          <View style={styles.scrollControls}>
-            {(['previous', 'next'] as const).map((direction) => {
-              const previous = direction === 'previous';
-              const disabled = previous ? !hasPrevious : !hasNext;
-              return (
-                <Pressable
-                  key={direction}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Scroll ${direction} ${label.toLowerCase().replace('explore by ', '')} options`}
-                  accessibilityState={{ disabled }}
-                  disabled={disabled}
-                  onPress={() => {
-                    const target = offset.current + (previous ? -1 : 1) * viewportWidth * 0.8;
-                    scrollView.current?.scrollTo({ x: Math.min(maxScroll, Math.max(0, target)), animated: true });
-                  }}
-                  onFocus={() => setFocusedControl(direction)}
-                  onBlur={() => setFocusedControl(undefined)}
-                  style={[styles.scrollControl, focusedControl === direction && styles.focusedControl]}
-                >
-                  <Text style={[styles.scrollArrow, disabled && styles.disabledArrow]} aria-hidden>
-                    {previous ? '‹' : '›'}
-                  </Text>
-                </Pressable>
-              );
-            })}
+    <View style={styles.selector}>
+      <Text style={styles.controlLabel}>{label}</Text>
+      <View style={styles.selectorRows}>
+        {rows.map((row, rowIndex) => (
+          <View key={rowIndex} style={styles.chips}>
+            {row.map(({ key, chip }) => (
+              <Fragment key={key}>{chip}</Fragment>
+            ))}
           </View>
-        )}
-      </View>
-      <View style={styles.selectorViewport}>
-        <ScrollView
-          ref={scrollView}
-          horizontal
-          nestedScrollEnabled
-          showsHorizontalScrollIndicator={false}
-          scrollEventThrottle={16}
-          contentContainerStyle={styles.chips}
-          onLayout={(event) => setViewportWidth(event.nativeEvent.layout.width)}
-          onContentSizeChange={setContentWidth}
-          onScroll={(event) => {
-            offset.current = event.nativeEvent.contentOffset.x;
-            setScrollX(offset.current);
-          }}
-        >
-          {children.map(({ key, chip }) => (
-            <View
-              key={key}
-              style={styles.selectorItem}
-              onLayout={(event) => {
-                const { x, width } = event.nativeEvent.layout;
-                itemBounds.current.set(key, { x, width });
-                if (key === selectedKey) revealSelection();
-              }}
-            >
-              {chip}
-            </View>
-          ))}
-        </ScrollView>
-        {hasPrevious && <View pointerEvents="none" aria-hidden style={[styles.edgeFade, styles.leftFade]} />}
-        {hasNext && <View pointerEvents="none" aria-hidden style={[styles.edgeFade, styles.rightFade]} />}
+        ))}
       </View>
     </View>
   );
@@ -197,28 +125,34 @@ export default function SeasonsScreen() {
     >
       <View style={styles.sections}>
         <View style={styles.section}>
-          <SelectorRow label="Explore by season" selectedKey={selectedSeason?.name}>
-            {seasons.map((season) => ({ key: season.name, chip: (
+          <SelectorSection
+            label="Explore by season"
+            columns={seasons.length}
+            items={seasons.map((season) => ({ key: season.name, chip: (
               <BloomFilterChip
-                label={selectedSeason === season ? `✓ ${season.name}` : season.name}
+                label={season.name}
                 accessibilityLabel={season.name}
                 selected={selectedSeason === season}
                 selectedTreatment="solid"
+                flexible
                 onPress={() => setSelection({ season })}
               />
             ) }))}
-          </SelectorRow>
-          <SelectorRow label="Explore by month" selectedKey={selectedMonth === undefined ? undefined : period}>
-            {calendarMonths.map(({ name, number, abbreviation }) => ({ key: name, chip: (
+          />
+          <SelectorSection
+            label="Explore by month"
+            columns={MONTH_COLUMNS}
+            items={calendarMonths.map(({ name, number, abbreviation }) => ({ key: name, chip: (
               <BloomFilterChip
-                label={(selectedMonth === number ? '✓ ' : '') + abbreviation}
+                label={abbreviation}
                 accessibilityLabel={name}
                 selected={selectedMonth === number}
                 selectedTreatment="solid"
+                flexible
                 onPress={() => setSelection({ month: number })}
               />
             ) }))}
-          </SelectorRow>
+          />
         </View>
 
         <View style={styles.card}>
@@ -352,25 +286,10 @@ const styles = StyleSheet.create({
   body: { color: colors.deepPlum, fontSize: 16, lineHeight: 24 },
   sections: { gap: Spacing.four, marginTop: Spacing.four },
   section: { gap: Spacing.twelve },
-  selectorHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', marginBottom: Spacing.one },
-  controlLabel: { flex: 1, color: colors.leafGreen, fontFamily: 'NotoSans_700Bold', fontSize: 16 },
-  scrollControls: { flexDirection: 'row' },
-  scrollControl: { minWidth: ControlSize.minimumTouch, minHeight: ControlSize.minimumTouch, alignItems: 'center', justifyContent: 'center' },
-  focusedControl: { outlineColor: colors.deepPlum, outlineWidth: 2, outlineOffset: -2, outlineStyle: 'solid' },
-  scrollArrow: { color: colors.purple, fontSize: 24 },
-  disabledArrow: { color: colors.disabledBorder },
-  selectorViewport: { minWidth: 0, overflow: 'hidden' },
-  chips: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, padding: Spacing.one },
-  selectorItem: { flexShrink: 0 },
-  edgeFade: { position: 'absolute', top: 0, bottom: 0, width: Spacing.three },
-  leftFade: {
-    left: 0,
-    ...Platform.select({ web: { backgroundImage: 'linear-gradient(90deg, #F8F5FA, transparent)' }, default: { experimental_backgroundImage: 'linear-gradient(90deg, #F8F5FA, transparent)' } }),
-  },
-  rightFade: {
-    right: 0,
-    ...Platform.select({ web: { backgroundImage: 'linear-gradient(270deg, #F8F5FA, transparent)' }, default: { experimental_backgroundImage: 'linear-gradient(270deg, #F8F5FA, transparent)' } }),
-  },
+  selector: { gap: Spacing.one },
+  controlLabel: { color: colors.leafGreen, fontFamily: 'NotoSans_700Bold', fontSize: 16 },
+  selectorRows: { gap: Spacing.one },
+  chips: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one },
   card: { backgroundColor: colors.white, borderRadius: Radii[24], borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
   outlook: { backgroundColor: colors.petalGreen, padding: Spacing.three, gap: Spacing.one },
   outlookLabel: { fontFamily: 'NotoSans_700Bold', color: colors.deepPlum, fontSize: 13, textTransform: 'uppercase', letterSpacing: 0.8 },
