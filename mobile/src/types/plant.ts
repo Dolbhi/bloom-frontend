@@ -69,11 +69,10 @@ export type Plant = {
   scientificName: string;
   category: PlantCategory;
 
-  location: string;
+  location?: string;
 
-  // Illustrative until geographic distance
-  // calculations are connected.
-  distanceKm: number;
+  // Only present when a real distance is known.
+  distanceKm?: number;
 
   photo: ImageSourcePropType | null;
 

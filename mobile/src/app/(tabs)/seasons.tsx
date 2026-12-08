@@ -153,13 +153,17 @@ export default function SeasonsScreen() {
 
   const selectedMonth = 'month' in selection ? selection.month : undefined;
   const selectedSeason = 'season' in selection ? selection.season : undefined;
+  const calendarRelevant = selectedSeason !== undefined;
   const selectedMonths: readonly number[] = 'month' in selection
     ? [selection.month]
     : selection.season.months;
   const period = 'month' in selection ? monthNames[selection.month - 1] : selection.season.name;
-  const calendarPlantIds = calendar
-    ? new Set(calendar.timeline.map((plant) => plant.plant_id))
-    : null;
+  const calendarPlantIds =
+    selectedSeason &&
+    calendar &&
+    calendar.season === selectedSeason.name.toLowerCase()
+      ? new Set(calendar.timeline.map((plant) => plant.plant_id))
+      : null;
   const results = plants?.filter((plant) =>
     (calendarPlantIds === null ||
       calendarPlantIds.size === 0 ||
@@ -213,8 +217,8 @@ export default function SeasonsScreen() {
           <View style={styles.outlook}>
             <Text style={styles.outlookLabel}>{period} outlook</Text>
             <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={displayTypography.sectionHeading}>
-              {status === 'loading' || calendarStatus === 'loading' ? 'Loading plants…'
-                : status === 'error' || calendarStatus === 'error' ? 'Couldn’t load the bloom calendar.'
+              {status === 'loading' || (calendarRelevant && calendarStatus === 'loading') ? 'Loading plants…'
+                : status === 'error' || (calendarRelevant && calendarStatus === 'error') ? 'Couldn’t load the bloom calendar.'
                 : status === 'empty' ? 'No plants are available.'
                 : `${count} matching ${count === 1 ? 'plant' : 'plants'}`}
             </Text>
@@ -242,7 +246,7 @@ export default function SeasonsScreen() {
               />
               <View style={styles.plantInfo}>
                 <Text style={styles.plantName}>{plant.name}</Text>
-                <Text style={styles.body}>{plant.location}</Text>
+                {plant.location ? <Text style={styles.body}>{plant.location}</Text> : null}
                 <Text style={styles.meta}>{plant.bloomWindow}</Text>
                 <Text style={styles.meta}>{plant.bloomStatus}</Text>
               </View>

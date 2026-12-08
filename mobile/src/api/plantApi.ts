@@ -459,10 +459,6 @@ function toPlant(
           ? 'Flowers'
           : 'Trees',
 
-    location: 'Location not provided',
-
-    distanceKm: 0,
-
     photo: heroPhotoUrl ? { uri: heroPhotoUrl } : null,
 
     hasRealPhoto: heroPhotoUrl !== null,

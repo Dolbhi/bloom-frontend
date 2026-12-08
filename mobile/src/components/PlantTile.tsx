@@ -16,8 +16,13 @@ export function PlantTile({ plant, onPress, width = '100%' }: PlantTileProps) {
   const [focused, setFocused] = useState(false);
   const location = plant.location?.trim();
   const status = plant.bloomStatus?.trim();
-  const hasDistance = Number.isFinite(plant.distanceKm) && plant.distanceKm >= 0;
-  const distance = hasDistance ? plant.distanceKm.toFixed(1) : undefined;
+  const distanceKm = plant.distanceKm;
+  const distance =
+    distanceKm !== undefined &&
+    Number.isFinite(distanceKm) &&
+    distanceKm >= 0
+      ? distanceKm.toFixed(1)
+      : undefined;
   const locationLine = [location, distance && `${distance} km`].filter(Boolean).join(' · ');
   const cardStyle = [styles.card, { width }];
   const content = (

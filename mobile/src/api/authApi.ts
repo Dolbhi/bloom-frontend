@@ -59,11 +59,18 @@ async function parseError(response: Response): Promise<string> {
   return `Request failed (${response.status})`;
 }
 
-export async function authRequest<T>(
+/**
+ * Perform an authenticated request and return the raw response.
+ *
+ * Unlike authRequest, non-2xx responses (for example 400 validation
+ * errors) are returned rather than thrown so callers can map the real
+ * HTTP status and server message.
+ */
+export async function authRequestResponse(
   path: string,
   init: RequestInit = {},
   retryAfterRefresh = true,
-): Promise<T> {
+): Promise<Response> {
   const headers = new Headers(init.headers);
   headers.set('Accept', 'application/json');
   if (init.body && !headers.has('Content-Type')) {
@@ -78,8 +85,17 @@ export async function authRequest<T>(
       await signOut();
       throw new Error('Your session has expired. Please sign in again.');
     }
-    return authRequest<T>(path, init, false);
+    return authRequestResponse(path, init, false);
   }
+  return response;
+}
+
+export async function authRequest<T>(
+  path: string,
+  init: RequestInit = {},
+  retryAfterRefresh = true,
+): Promise<T> {
+  const response = await authRequestResponse(path, init, retryAfterRefresh);
   if (!response.ok) throw new Error(await parseError(response));
   if (response.status === 204) return undefined as T;
   return await response.json() as T;

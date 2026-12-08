@@ -27,7 +27,7 @@ import { BloomLogo } from '../../components/BloomLogo';
 import { BloomScreen } from '../../components/BloomScreen';
 import { LocationPicker } from '../../components/LocationPicker';
 import { useAuth } from '../../context/AuthContext';
-import { authRequest } from '../../api/authApi';
+import { authRequestResponse } from '../../api/authApi';
 import { createHttpSubmissionApi } from '../../api/httpSubmissionApi';
 import { createPhotoTransfer } from '../../api/photoTransfer';
 import type { SubmissionHttpClient } from '../../api/httpSubmissionApi';
@@ -241,22 +241,20 @@ export default function SubmitScreen() {
   const submissionApi = useMemo(() => {
     const httpClient: SubmissionHttpClient = {
       async request(configuration) {
-        const body = await authRequest<unknown>(configuration.path, {
-          method: configuration.method,
-          body: configuration.body === undefined
-            ? undefined
-            : JSON.stringify(configuration.body),
-          signal: configuration.signal,
-        });
-        const status =
-          configuration.path === '/plants/search/?q=' ||
-          configuration.method === 'GET'
-            ? 200
-            : configuration.path === '/submissions/' ||
-                configuration.path === '/uploads/presign/'
-              ? 201
-              : 200;
-        return { status, body };
+        const response = await authRequestResponse(
+          configuration.path,
+          {
+            method: configuration.method,
+            body: configuration.body === undefined
+              ? undefined
+              : JSON.stringify(configuration.body),
+            signal: configuration.signal,
+          },
+        );
+        const body = response.status === 204
+          ? undefined
+          : await response.json().catch(() => undefined);
+        return { status: response.status, body };
       },
     };
 
@@ -264,6 +262,7 @@ export default function SubmitScreen() {
       httpClient,
       createPhotoTransfer({
         allowedOrigins: [],
+        allowDevelopmentHttp: __DEV__,
       }),
     );
   }, []);
