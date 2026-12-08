@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Image, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
 import { router } from 'expo-router';
 import { BloomButton } from '../../components/BloomButton';
@@ -13,6 +13,7 @@ import { displayTypography } from '../../theme/typography';
 import { usePlantList } from '../../hooks/usePlantList';
 import { calendarMonths, monthNames } from '../../utils/calendar';
 import { getCalendar, type CalendarResponse, type CalendarSeason } from '../../api/calendarApi';
+import { PlantPreviewPhoto } from '../../components/PlantPreviewPhoto';
 
 const seasons = [
   { name: 'Summer', months: [12, 1, 2] },
@@ -233,11 +234,12 @@ export default function SeasonsScreen() {
               accessibilityRole="button"
               accessibilityHint="Opens plant details"
             >
-              {plant.photo ? (
-                <Image source={plant.photo} style={styles.photo} resizeMode="cover" accessible={false} aria-hidden />
-              ) : (
-                <View style={styles.photoPlaceholder} aria-hidden />
-              )}
+              <PlantPreviewPhoto
+                plantId={plant.id}
+                photo={plant.photo}
+                style={styles.photo}
+                accessibilityLabel={`Photo of ${plant.name}`}
+              />
               <View style={styles.plantInfo}>
                 <Text style={styles.plantName}>{plant.name}</Text>
                 <Text style={styles.body}>{plant.location}</Text>
@@ -331,12 +333,6 @@ const styles = StyleSheet.create({
   plantRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.twelve, padding: Spacing.twelve, borderTopWidth: 1, borderColor: colors.border },
   pressed: { backgroundColor: colors.palePurple },
   photo: { width: 48, height: 48, borderRadius: Radii[12] },
-  photoPlaceholder: {
-    width: 48,
-    height: 48,
-    borderRadius: Radii[12],
-    backgroundColor: colors.paleGreen,
-  },
   plantInfo: { flex: 1, minWidth: 0, gap: Spacing.one },
   plantName: { fontSize: 17, lineHeight: 23, fontFamily: 'NotoSans_700Bold', color: colors.deepPlum },
   meta: { color: colors.leafGreen, fontSize: 13, lineHeight: 19 },

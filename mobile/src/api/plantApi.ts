@@ -104,6 +104,9 @@ if (!API_URL) {
 const plantsUrl =
   `${API_URL.replace(/\/+$/, '')}/plants`;
 
+const previewPhotoRequests =
+  new Map<string, Promise<string | null>>();
+
 
 // ============================================================
 // HTTP helpers
@@ -551,3 +554,40 @@ export const plantApi: PlantApi = {
     return toPlant(record, record);
   },
 };
+
+export function getPlantPreviewPhoto(
+  id: string,
+): Promise<string | null> {
+  const cached = previewPhotoRequests.get(id);
+  if (cached) return cached;
+
+  const request = (async () => {
+    const response = await fetch(
+      `${plantsUrl}/${encodeURIComponent(id)}`,
+    );
+    if (response.status === 404) return null;
+    if (!response.ok) {
+      throw new Error(
+        `Plant API request failed (${response.status})`,
+      );
+    }
+
+    const details =
+      (await response.json()) as PlantDetailRecord;
+    const heroPhoto = safePhotoUrl(details.hero_photo_url);
+    if (heroPhoto) return heroPhoto;
+
+    const galleryPhoto = getSubmissionRecords(details)
+      .flatMap(toPhotos)
+      .find((photo) => photo.photoUrl || photo.thumbnailUrl);
+    return galleryPhoto?.photoUrl ?? galleryPhoto?.thumbnailUrl ?? null;
+  })();
+
+  previewPhotoRequests.set(id, request);
+  void request.catch(() => {
+    if (previewPhotoRequests.get(id) === request) {
+      previewPhotoRequests.delete(id);
+    }
+  });
+  return request;
+}
