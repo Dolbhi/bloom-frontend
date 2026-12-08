@@ -20,6 +20,11 @@ import type {
 export interface PlantApi {
   listPlants(): Promise<Plant[]>;
 
+  searchPlants(
+    query: string,
+    signal?: AbortSignal,
+  ): Promise<Plant[]>;
+
   listTrackedPlants(): Promise<Plant[]>;
 
   getPlantById(
@@ -54,6 +59,14 @@ interface PlantRecord {
   family?: string | null;
   growth_habit?: string | null;
   flowering_months?: string[];
+  is_tracked?: boolean;
+}
+
+interface PlantSearchRecord {
+  id: BackendId;
+  common_name: string;
+  scientific_name?: string | null;
+  status?: string | null;
   is_tracked?: boolean;
 }
 
@@ -122,8 +135,11 @@ const previewPhotoRequests =
 
 async function getJson<T>(
   url: string,
+  signal?: AbortSignal,
 ): Promise<T> {
-  const response = await fetch(url);
+  const response = signal
+    ? await fetch(url, { signal })
+    : await fetch(url);
 
   if (!response.ok) {
     throw new Error(
@@ -595,6 +611,69 @@ function toPlant(
 
 
 // ============================================================
+// Plant name search mapping
+// ============================================================
+
+function isPlantSearchRecord(
+  value: unknown,
+): value is PlantSearchRecord {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+
+  const record = value as Partial<PlantSearchRecord>;
+
+  return (
+    (typeof record.id === 'string' ||
+      typeof record.id === 'number') &&
+    typeof record.common_name === 'string'
+  );
+}
+
+/**
+ * Map a search result onto the shared UI model.
+ *
+ * The search endpoint only returns identity and naming information, so
+ * optional detail fields use neutral defaults. `PlantTile` and the preview
+ * photo loader fetch any remaining details lazily.
+ */
+function toSearchPlant(
+  record: PlantSearchRecord,
+): Plant {
+  return {
+    id: String(record.id),
+
+    name: record.common_name,
+
+    scientificName:
+      record.scientific_name ??
+      'Scientific name unavailable',
+
+    isTracked: record.is_tracked === true,
+
+    description:
+      'No plant description available.',
+
+    category: 'Trees',
+
+    photo: null,
+
+    hasRealPhoto: false,
+
+    bloomMonths: [],
+
+    bloomWindow:
+      'No bloom data available',
+
+    bloomStatus: '',
+
+    contributorNote:
+      'No contributor notes available',
+  };
+}
+
+
+// ============================================================
 // Public plant API
 // ============================================================
 
@@ -623,6 +702,42 @@ export const plantApi: PlantApi = {
     return records.map(
       (record) => toPlant(record),
     );
+  },
+
+
+  // ----------------------------------------------------------
+  // Search plants by common or scientific name
+  // ----------------------------------------------------------
+
+  async searchPlants(query, signal) {
+    const normalised = query.trim();
+
+    if (Array.from(normalised).length < 2) {
+      return [];
+    }
+
+    const response = await getJson<
+      PlantSearchRecord[] |
+      PaginatedResponse<PlantSearchRecord>
+    >(
+      `${plantsPath}/search/?q=${encodeURIComponent(normalised)}`,
+      signal,
+    );
+
+    const records = Array.isArray(response)
+      ? response
+      : response.results;
+
+    if (!Array.isArray(records)) {
+      throw new Error(
+        'Unexpected plant search response.',
+      );
+    }
+
+    return records
+      .filter(isPlantSearchRecord)
+      .slice(0, 10)
+      .map(toSearchPlant);
   },
 
 
