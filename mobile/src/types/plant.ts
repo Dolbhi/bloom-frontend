@@ -20,7 +20,15 @@ export type PollenLevel =
 // Community submission information
 // ============================================================
 
+export interface PhotoCredit {
+  attribution: string;
+  license: string;
+  source: string;
+  sourceUrl: string | null;
+}
+
 export interface PlantPhoto {
+  credit?: PhotoCredit | null;
   id: string;
   photoUrl: string | null;
   thumbnailUrl: string | null;
@@ -34,6 +42,7 @@ export interface PlantSightingLocation {
 }
 
 export interface PlantSubmission {
+  photoCredit?: PhotoCredit | null;
   id: string;
   contributorName: string;
   contributorId?: string;
@@ -94,10 +103,12 @@ export type Plant = {
   submissions?: PlantSubmission[];
 
   submissionCount?: number;
+  hiddenSeedSightings?: number;
   hasMoreSubmissions?: boolean;
   locations?: PlantSightingLocation[];
 
   prediction?: BloomPrediction | null;
 
   hasRealPhoto?: boolean;
+  heroPhotoCredit?: PhotoCredit | null;
 };

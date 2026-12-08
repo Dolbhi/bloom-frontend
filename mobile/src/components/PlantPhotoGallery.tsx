@@ -3,6 +3,7 @@ import { Image, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-nat
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from 'react-native-paper';
 import { BloomButton } from './BloomButton';
+import { PhotoCredit } from './PhotoCredit';
 import { colors } from '../theme/colors';
 import type { PlantPhoto, PlantSubmission } from '../types/plant';
 
@@ -39,6 +40,7 @@ export function PlantPhotoGallery({ submissions, hasMore }: { submissions?: Plan
       <SafeAreaView style={styles.viewer}>
         <Text accessibilityRole="header" style={styles.heading}>Photograph {index + 1} of {photos.length}</Text>
         {current && uri && <GalleryImage key={current.key} uri={uri} label={`Community photograph ${index + 1}`} large />}
+        <ScrollView style={{ flexGrow: 0, maxHeight: 200 }}><PhotoCredit credit={current?.credit} /></ScrollView>
         <View style={styles.actions}>
           <BloomButton label="Previous photograph" variant="secondary" width="100%" disabled={index <= 0} onPress={() => setSelected(photos[index - 1]?.key ?? null)} />
           <BloomButton label="Next photograph" variant="secondary" width="100%" disabled={index >= photos.length - 1} onPress={() => setSelected(photos[index + 1]?.key ?? null)} />

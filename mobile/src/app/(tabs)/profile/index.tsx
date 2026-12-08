@@ -10,6 +10,7 @@ import { Radii, Spacing } from '@/constants/theme';
 import { colors } from '@/theme/colors';
 import { displayTypography } from '@/theme/typography';
 import { useAuth } from '@/context/AuthContext';
+import { openCreditLink } from '@/components/PhotoCredit';
 
 export default function ProfileScreen() {
   const { status, user, signOut } = useAuth();
@@ -107,6 +108,18 @@ export default function ProfileScreen() {
               disabled={!user?.can_moderate}
               onPress={() => router.push('/profile/review')}
             />
+          </View>
+        </View>
+        <View style={styles.section}>
+          <Text accessibilityRole="header" style={displayTypography.sectionHeading}>About / Credits</Text>
+          <View style={styles.card}>
+            <Text style={styles.cardHeading}>Botanical data sources</Text>
+            <Text style={styles.body}>iNaturalist provides imported plant observations and photographs. Individual photograph credits and licences are shown in plant details.</Text>
+            <BloomButton variant="secondary" label="Visit iNaturalist" width="100%" onPress={() => void openCreditLink('https://www.inaturalist.org/')} />
+            <Text style={styles.body}>AusTraits 8.0.0 (CC-BY 4.0). Falster, Gallagher et al. (2021) AusTraits, a curated plant trait database for the Australian flora. Scientific Data 8: 254.</Text>
+            <BloomButton variant="secondary" label="AusTraits dataset" width="100%" onPress={() => void openCreditLink('https://doi.org/10.5281/zenodo.24543275')} />
+            <BloomButton variant="secondary" label="AusTraits licence" width="100%" onPress={() => void openCreditLink('https://creativecommons.org/licenses/by/4.0/')} />
+            <Text style={styles.body}>Thank you to Bloom community contributors and the original observers and photographers.</Text>
           </View>
         </View>
       </View>

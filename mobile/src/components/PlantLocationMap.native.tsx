@@ -14,11 +14,11 @@ export function PlantLocationMap({ locations }: { locations?: PlantSightingLocat
     latitudeDelta: Math.min(180, Math.max(0.02, (north - south) * 1.5)), longitudeDelta: Math.min(360, Math.max(0.02, (east - west) * 1.5)) };
   return <View style={styles.container}>
     <View style={styles.frame}>
-      <MapView style={styles.map} initialRegion={region} scrollEnabled={false} zoomEnabled={false} rotateEnabled={false} pitchEnabled={false} toolbarEnabled={false}>
+      <MapView style={styles.map} initialRegion={region} scrollEnabled={true} zoomEnabled={true} rotateEnabled={false} pitchEnabled={false} toolbarEnabled={false}>
         {locations.map((location, index) => <Marker key={`${location.submissionId}:${index}`} coordinate={{ latitude: location.latitude, longitude: location.longitude }} title={`Sighting ${index + 1}`} pinColor={colors.leafGreen} accessibilityLabel={`Sighting ${index + 1}`} />)}
       </MapView>
     </View>
-    <Text style={styles.text}>{locations.length} recorded {locations.length === 1 ? 'location' : 'locations'}. Map preview.</Text>
+    <Text style={styles.text}>{locations.length} recorded {locations.length === 1 ? 'location' : 'locations'}. Drag to explore or pinch to zoom.</Text>
     {locations.map((location, index) => <Text key={`${location.submissionId}:${index}`} style={styles.text}>Sighting {index + 1}: {location.latitude.toFixed(5)}, {location.longitude.toFixed(5)}</Text>)}
   </View>;
 }

@@ -1,13 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Image, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Button, IconButton, Text } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { plantApi } from '../../../../api/plantApi';
 import { BloomButton } from '../../../../components/BloomButton';
 import { BloomScreen } from '../../../../components/BloomScreen';
 import { PlantPhotoGallery } from '../../../../components/PlantPhotoGallery';
+import { PhotoCredit } from '../../../../components/PhotoCredit';
 import { PlantLocationMap } from '../../../../components/PlantLocationMap';
 import { ControlSize, Radii, Spacing } from '../../../../constants/theme';
 import { colors } from '../../../../theme/colors';
@@ -70,7 +71,7 @@ function CommunitySightingCard({
 
         <View style={styles.sightingIdentity}>
           <Text style={styles.cardTitle}>
-            Community sighting
+            {submission.photoCredit ? 'Imported sighting' : 'Community sighting'}
           </Text>
 
           <View style={styles.metadataRow}>
@@ -82,7 +83,7 @@ function CommunitySightingCard({
             />
 
             <Text style={styles.metadataText}>
-              {submission.contributorName}
+              {submission.photoCredit?.source === 'inaturalist' ? 'iNaturalist observation' : submission.contributorName}
             </Text>
           </View>
 
@@ -104,6 +105,8 @@ function CommunitySightingCard({
         </View>
       </View>
 
+
+      <PhotoCredit credit={submission.photoCredit} />
 
       {/* Recorded flowering period */}
 
@@ -179,6 +182,11 @@ function PlantDetails({
     useState(false);
 
   const { status } = state;
+
+  useFocusEffect(useCallback(() => {
+    setHeroImageFailed(false);
+    setState({ status: 'loading' });
+  }, [id]));
 
 
   // ----------------------------------------------------------
@@ -367,6 +375,7 @@ function PlantDetails({
       }
     >
       <View style={styles.main}>
+        {showHeroPhoto && <PhotoCredit credit={plant.heroPhotoCredit} />}
 
         {/* ====================================================
             Section 1: Plant identity
@@ -590,9 +599,11 @@ function PlantDetails({
         </Text>
 
         <Text style={styles.bodyText}>
-          Explore photographs and flowering records
-          contributed by the Bloom community.
+          Explore photographs and flowering records from Bloom contributors and imported observations.
         </Text>
+        {Boolean(plant.hiddenSeedSightings) && <Text style={styles.helper}>
+          {plant.hiddenSeedSightings} synthetic demonstration sightings hidden from this gallery and detail map. Server totals and predictions may still include them.
+        </Text>}
 
         {plant.submissions === undefined ? (
           <View style={styles.card}>

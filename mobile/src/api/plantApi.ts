@@ -1,6 +1,7 @@
 import type {
   Plant,
   PlantPhoto,
+  PhotoCredit,
   PlantSightingLocation,
   PlantSubmission,
   BloomPrediction,
@@ -33,7 +34,15 @@ interface PaginatedResponse<T> {
   results: T[];
 }
 
+interface CreditRecord {
+  attribution: string;
+  license: string;
+  source: string;
+  source_url: string | null;
+}
+
 interface PlantRecord {
+  hero_photo_credit?: CreditRecord | null;
   id: BackendId;
   common_name: string;
   scientific_name: string | null;
@@ -57,6 +66,7 @@ interface PhotoRecord {
 }
 
 interface SubmissionRecord {
+  photo_credit?: CreditRecord | null;
   photos?: PhotoRecord[];
   id: BackendId;
 
@@ -290,21 +300,41 @@ function toPrediction(
 // Community submission mapping
 // ============================================================
 
+function toCredit(record: CreditRecord | null | undefined): PhotoCredit | null {
+  if (!record || typeof record.source !== 'string' || !record.source.trim()) return null;
+  return {
+    attribution: typeof record.attribution === 'string' ? record.attribution.trim() : '',
+    license: typeof record.license === 'string' ? record.license.trim() : '',
+    source: record.source,
+    sourceUrl: safePhotoUrl(record.source_url),
+  };
+}
+
+function isSeedPhoto(value: string | null | undefined): boolean {
+  if (!value) return false;
+  try {
+    return /\/api\/v1\/photos\/submissions\/[^/]+\/seed\//.test(new URL(value).pathname);
+  } catch { return false; }
+}
+
 function toPhotos(record: SubmissionRecord): PlantPhoto[] {
+  const credit = toCredit(record.photo_credit);
+  const primaryUrl = safePhotoUrl(record.photo_url);
   if (Array.isArray(record.photos)) {
     const photos = record.photos.flatMap((photo): PlantPhoto[] => {
-      if (!photo || (typeof photo.id !== 'string' && typeof photo.id !== 'number')) return [];
+      if (!photo) return [];
       const photoUrl = safePhotoUrl(photo.photo_url);
       const thumbnailUrl = safePhotoUrl(photo.thumbnail_url);
-      if (!photoUrl && !thumbnailUrl) return [];
-      return [{ id: String(photo.id), photoUrl, thumbnailUrl,
+      if ((!photoUrl && !thumbnailUrl) || isSeedPhoto(photoUrl ?? thumbnailUrl)) return [];
+      return [{ id: photo.id == null ? `legacy-${record.id}` : String(photo.id), photoUrl, thumbnailUrl,
+        credit: photoUrl && photoUrl === primaryUrl ? credit : null,
         createdAt: typeof photo.created_at === 'string' ? photo.created_at : null }];
     });
     if (photos.length > 0) return photos;
   }
   const photoUrl = safePhotoUrl(record.photo_url);
   const thumbnailUrl = safePhotoUrl(record.thumbnail_url);
-  return photoUrl || thumbnailUrl ? [{ id: `legacy-${record.id}`, photoUrl, thumbnailUrl, createdAt: null }] : [];
+  return (photoUrl || thumbnailUrl) && !isSeedPhoto(photoUrl ?? thumbnailUrl) ? [{ id: `legacy-${record.id}`, photoUrl, thumbnailUrl, credit, createdAt: record.created_at ?? null }] : [];
 }
 
 function toLocations(details?: PlantDetailRecord): PlantSightingLocation[] | undefined {
@@ -323,6 +353,7 @@ function toSubmission(
   return {
     id: String(record.id),
     photos: toPhotos(record),
+    photoCredit: toCredit(record.photo_credit),
     contributorId: record.contributor?.id != null ? String(record.contributor.id) : undefined,
 
     contributorName:
@@ -409,16 +440,17 @@ function toPlant(
   const submissions =
     getSubmissionRecords(details)
       .map(toSubmission);
+  const visibleSubmissions = submissions.filter(submission =>
+    !isSeedPhoto(submission.photoUrl ?? submission.thumbnailUrl) || Boolean(submission.photos?.length));
+  const visibleLocations = toLocations(details)?.filter(location =>
+    !submissions.some(submission => submission.id === location.submissionId &&
+      !visibleSubmissions.includes(submission)));
 
-  const heroPhotoUrl =
-    safePhotoUrl(
-      details?.hero_photo_url ??
-      record.hero_photo_url,
-    ) ??
-    submissions.find(
-      (submission) => submission.photoUrl,
-    )?.photoUrl ??
-    null;
+  const backendHero = safePhotoUrl(details?.hero_photo_url ?? record.hero_photo_url);
+  const fallbackPhoto = visibleSubmissions.flatMap(submission => submission.photos ?? [])
+    .find(photo => photo.photoUrl || photo.thumbnailUrl);
+  const useBackendHero = Boolean(backendHero && !isSeedPhoto(backendHero));
+  const heroPhotoUrl = useBackendHero ? backendHero : fallbackPhoto?.photoUrl ?? fallbackPhoto?.thumbnailUrl ?? null;
 
   const bloomMonths = prediction
     ? getBloomMonths(
@@ -454,6 +486,9 @@ function toPlant(
       : require('../../assets/mock/cherry.jpg'),
 
     hasRealPhoto: heroPhotoUrl !== null,
+    heroPhotoCredit: useBackendHero
+      ? toCredit(details?.hero_photo_credit ?? record.hero_photo_credit)
+      : fallbackPhoto?.credit ?? null,
 
     bloomMonths,
 
@@ -472,14 +507,15 @@ function toPlant(
     contributorNote:
       'No contributor notes available',
 
-    locations: toLocations(details),
+    locations: visibleLocations,
     hasMoreSubmissions: Boolean(details?.submissions && !Array.isArray(details.submissions) && details.submissions.next),
     submissions: details?.submissions
-      ? submissions
+      ? visibleSubmissions
       : undefined,
 
     submissionCount:
       getSubmissionCount(details),
+    hiddenSeedSightings: submissions.length - visibleSubmissions.length,
 
     prediction,
   };
