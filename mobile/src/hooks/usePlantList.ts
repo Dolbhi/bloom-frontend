@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react';
 import { plantApi } from '../api/plantApi';
+import {
+  plantNameCache,
+  plantToSuggestion,
+} from '../services/plantNameCache';
 import type { Plant } from '../types/plant';
 
 type PlantListState =
@@ -17,7 +21,12 @@ export function usePlantList() {
     async function load() {
       try {
         const plants = await plantApi.listPlants();
-        if (active) setState(plants.length ? { status: 'success', plants } : { status: 'empty' });
+        if (active) {
+          // Warm the shared name cache so autocomplete can answer common
+          // queries without another request.
+          plantNameCache.rememberPlants(plants.map(plantToSuggestion));
+          setState(plants.length ? { status: 'success', plants } : { status: 'empty' });
+        }
       } catch {
         if (active) setState({ status: 'error' });
       }

@@ -3,7 +3,9 @@ import {
   useRef,
   useState,
   useMemo,
+  useEffect,
   type ComponentProps,
+  type ReactNode,
 } from 'react';
 
 import {
@@ -26,11 +28,14 @@ import { BloomFilterChip } from '../../components/BloomFilterChip';
 import { BloomLogo } from '../../components/BloomLogo';
 import { BloomScreen } from '../../components/BloomScreen';
 import { LocationPicker } from '../../components/LocationPicker';
+import { PlantNameSuggestions } from '../../components/PlantNameSuggestions';
 import { useAuth } from '../../context/AuthContext';
+import { usePlantNameSuggestions } from '../../hooks/usePlantNameSuggestions';
 import { authRequestResponse } from '../../api/authApi';
 import { createHttpSubmissionApi } from '../../api/httpSubmissionApi';
 import { createPhotoTransfer } from '../../api/photoTransfer';
 import type { SubmissionHttpClient } from '../../api/httpSubmissionApi';
+import type { PlantNameSuggestion } from '../../services/plantNameCache';
 
 // Theme and styling
 import { ControlSize, Radii, Spacing } from '../../constants/theme';
@@ -168,6 +173,7 @@ type FieldProps = {
   help?: string;
   errorMessage?: string;
   required?: boolean;
+  children?: ReactNode;
 } & Pick<
   ComponentProps<typeof TextInput>,
   | 'value'
@@ -176,6 +182,8 @@ type FieldProps = {
   | 'multiline'
   | 'numberOfLines'
   | 'disabled'
+  | 'onFocus'
+  | 'onBlur'
 >;
 
 function Field({
@@ -184,6 +192,7 @@ function Field({
   errorMessage,
   required,
   multiline,
+  children,
   ...input
 }: FieldProps) {
   const visibleLabel = required
@@ -215,6 +224,8 @@ function Field({
           multiline && styles.multiline,
         ]}
       />
+
+      {children}
 
       {help && (
         <Text style={styles.caption}>
@@ -293,6 +304,24 @@ export default function SubmitScreen() {
   const [confirmedLocation, setConfirmedLocation] =
     useState<PlantLocation | null>(null);
 
+  // A suggestion chosen from autocomplete identifies an existing plant,
+  // which lets the submission reuse that plant instead of creating a
+  // duplicate.
+  const [selectedPlant, setSelectedPlant] =
+    useState<PlantNameSuggestion | null>(null);
+
+  const [showNameSuggestions, setShowNameSuggestions] =
+    useState(false);
+
+  const suggestionBlurTimer = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+
+  const { suggestions: plantSuggestions } =
+    usePlantNameSuggestions(name, {
+      enabled: showNameSuggestions,
+    });
+
 
   // ----------------------------------------------------------
   // Approximate flowering window
@@ -349,6 +378,54 @@ export default function SubmitScreen() {
 
   const windowSummary =
     describeWindow(startMonth, endMonth);
+
+
+  // ==========================================================
+  // Plant name autocomplete
+  // ==========================================================
+
+  useEffect(
+    () => () => {
+      if (suggestionBlurTimer.current) {
+        clearTimeout(suggestionBlurTimer.current);
+      }
+    },
+    [],
+  );
+
+  const clearSuggestionBlurTimer = () => {
+    if (suggestionBlurTimer.current) {
+      clearTimeout(suggestionBlurTimer.current);
+      suggestionBlurTimer.current = null;
+    }
+  };
+
+  const focusNameField = () => {
+    clearSuggestionBlurTimer();
+    setShowNameSuggestions(true);
+  };
+
+  const blurNameField = () => {
+    clearSuggestionBlurTimer();
+
+    // Let a suggestion press finish before hiding the list.
+    suggestionBlurTimer.current = setTimeout(() => {
+      suggestionBlurTimer.current = null;
+      setShowNameSuggestions(false);
+    }, 150);
+  };
+
+  const selectPlantSuggestion = (
+    suggestion: PlantNameSuggestion,
+  ) => {
+    clearSuggestionBlurTimer();
+    setSelectedPlant(suggestion);
+    setName(suggestion.commonName);
+    setShowNameSuggestions(false);
+    setFeedback(null);
+    setSaveMessage('');
+    setSaveError('');
+  };
 
 
   // ==========================================================
@@ -590,14 +667,23 @@ export default function SubmitScreen() {
       .filter(Boolean)
       .join('\n');
 
-    const payload = {
-      new_plant_name: name.trim(),
+    const sightingFields = {
       lat: confirmedLocation.coordinates.latitude,
       lng: confirmedLocation.coordinates.longitude,
       bloom_start: bloomStart.trim(),
       bloom_end: bloomEnd.trim(),
       description,
     };
+
+    // Reuse an existing plant when a suggestion was chosen so the sighting
+    // is not saved under a duplicate plant name.
+    const plantFields:
+      | { plant_id: string; new_plant_name?: never }
+      | { new_plant_name: string; plant_id?: never } = selectedPlant
+      ? { plant_id: selectedPlant.id }
+      : { new_plant_name: name.trim() };
+
+    const payload = { ...plantFields, ...sightingFields };
 
     // Validate the request before requesting upload authorisation.
     const validation =
@@ -770,20 +856,38 @@ export default function SubmitScreen() {
             required
             value={name}
             disabled={saving}
+            onFocus={focusNameField}
+            onBlur={blurNameField}
             onChangeText={(value) => {
+              if (value !== selectedPlant?.commonName) {
+                setSelectedPlant(null);
+              }
               setName(value);
+              setShowNameSuggestions(true);
               setFeedback(null);
               setSaveMessage('');
               setSaveError('');
             }}
             placeholder="e.g. Common Lilac"
-            help="If you aren’t sure, enter “Unknown plant”."
+            help={
+              selectedPlant
+                ? 'This sighting will be added to an existing plant.'
+                : 'Start typing to find a match, or enter a new name. If you aren’t sure, enter “Unknown plant”.'
+            }
             errorMessage={
               attempted && missingName
                 ? 'Enter a plant name or “Unknown plant”.'
                 : undefined
             }
-          />
+          >
+            {showNameSuggestions &&
+              plantSuggestions.length > 0 && (
+                <PlantNameSuggestions
+                  suggestions={plantSuggestions}
+                  onSelect={selectPlantSuggestion}
+                />
+              )}
+          </Field>
 
 
           {/* ==================================================

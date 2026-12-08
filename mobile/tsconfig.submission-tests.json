@@ -23,6 +23,7 @@
     "src/api/submissionApi.ts",
     "src/api/mockSubmissionApi.ts",
     "src/api/httpSubmissionApi.ts",
+    "src/services/plantNameCache.ts",
     "../shared/constants.ts",
     "../mocks/submissions.ts"
   ],

@@ -1,6 +1,10 @@
 import { useCallback, useRef, useState } from 'react';
 
 import { plantApi } from '../api/plantApi';
+import {
+  plantNameCache,
+  plantToSuggestion,
+} from '../services/plantNameCache';
 import type { Plant } from '../types/plant';
 
 export type PlantSearchStatus =
@@ -69,6 +73,10 @@ export function usePlantSearch() {
         );
 
         if (requestId !== latestRequest.current) return;
+
+        plantNameCache.rememberPlants(
+          results.map(plantToSuggestion),
+        );
 
         setState(
           results.length

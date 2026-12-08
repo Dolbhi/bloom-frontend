@@ -13,12 +13,15 @@ import { BloomFilterPanel } from './BloomFilterPanel';
 import { BloomPollenWarning } from './BloomPollenWarning';
 import { BloomSearchField } from './BloomSearchField';
 import { MapBottomSheet } from './MapBottomSheet';
+import { PlantNameSuggestions } from './PlantNameSuggestions';
 import { PlantTile } from './PlantTile';
 import { PlantDetailsContent } from './PlantDetailsContent';
 
 import { Radii, Spacing } from '../constants/theme';
+import { usePlantNameSuggestions } from '../hooks/usePlantNameSuggestions';
 import { usePlantSearch } from '../hooks/usePlantSearch';
 import { colors } from '../theme/colors';
+import type { PlantNameSuggestion } from '../services/plantNameCache';
 import type { PlantSightingLocation } from '../types/plant';
 import {
   bloomStatusMatchesFilters,
@@ -102,6 +105,7 @@ export function DiscoveryMap({
   const [locationMessage, setLocationMessage] = useState<string | null>(null);
   const [filters, setFilters] = useState<BloomFilterValues>(emptyBloomFilters);
   const [filterDialogVisible, setFilterDialogVisible] = useState(false);
+  const [plantSuggestionsOpen, setPlantSuggestionsOpen] = useState(false);
   const {
     status: plantSearchStatus,
     results: plantSearchResults,
@@ -109,6 +113,21 @@ export function DiscoveryMap({
     reset: resetPlantSearch,
   } = usePlantSearch();
   const lastSubmittedQuery = useRef<string | null>(null);
+  const queryRef = useRef(query);
+  const searchBlurTimer = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+  const { suggestions: plantSuggestions } = usePlantNameSuggestions(query, {
+    enabled: plantSuggestionsOpen && searchMethod === 'plants',
+    limit: 5,
+  });
+
+  const cancelSearchBlur = useCallback(() => {
+    if (searchBlurTimer.current) {
+      clearTimeout(searchBlurTimer.current);
+      searchBlurTimer.current = null;
+    }
+  }, []);
 
   const searchQuery = query.trim().toLowerCase();
   const hasActiveSearch = searchQuery.length > 0;
@@ -150,15 +169,18 @@ export function DiscoveryMap({
     if (!focusTarget || !mapReady || lastFocusRequest.current === focusTarget.requestId) return;
     lastFocusRequest.current = focusTarget.requestId;
     pendingMapFocus.current = focusTarget;
+    cancelSearchBlur();
+    queryRef.current = '';
     setQuery('');
     setSearchMethod('plants');
+    setPlantSuggestionsOpen(false);
     setSelectedPinId(null);
     setOverlappingIds([]);
     setSheetExpanded(false);
     setLocationCandidates([]);
     setLocationMessage(null);
     mapRef.current?.animateToRegion(regionForMapFocus(focusTarget), 400);
-  }, [focusTarget, mapReady]);
+  }, [cancelSearchBlur, focusTarget, mapReady]);
 
   useEffect(() => {
     const target = pendingMapFocus.current;
@@ -182,8 +204,11 @@ export function DiscoveryMap({
   }
 
   function changeQuery(value: string) {
+    cancelSearchBlur();
     lastSubmittedQuery.current = null;
+    queryRef.current = value;
     setQuery(value);
+    setPlantSuggestionsOpen(true);
     resetPlantSearch();
     clearLocationSearch();
     setSelectedPinId(null);
@@ -193,14 +218,52 @@ export function DiscoveryMap({
 
   const submitPlantSearch = useCallback((force = false) => {
     if (searchMethod !== 'plants') return;
-    const normalised = query.trim();
+    const normalised = queryRef.current.trim();
     if (Array.from(normalised).length < 2) return;
     if (!force && lastSubmittedQuery.current === normalised) return;
     lastSubmittedQuery.current = normalised;
+    setPlantSuggestionsOpen(false);
     Keyboard.dismiss();
     setSheetExpanded(true);
     void searchPlants(normalised);
-  }, [query, searchMethod, searchPlants]);
+  }, [searchMethod, searchPlants]);
+
+  // Give a suggestion press time to complete before a blur-triggered search
+  // hides the suggestion list.
+  const handleSearchBlur = useCallback(() => {
+    cancelSearchBlur();
+    searchBlurTimer.current = setTimeout(() => {
+      searchBlurTimer.current = null;
+      submitPlantSearch();
+    }, 200);
+  }, [cancelSearchBlur, submitPlantSearch]);
+
+  function selectPlantSuggestion(suggestion: PlantNameSuggestion) {
+    cancelSearchBlur();
+
+    const normalised = suggestion.commonName.trim();
+
+    lastSubmittedQuery.current = normalised;
+    queryRef.current = normalised;
+    setQuery(normalised);
+    setPlantSuggestionsOpen(false);
+    resetPlantSearch();
+    clearLocationSearch();
+    setSelectedPinId(null);
+    setOverlappingIds([]);
+    setSheetExpanded(true);
+    Keyboard.dismiss();
+    void searchPlants(normalised);
+  }
+
+  useEffect(
+    () => () => {
+      if (searchBlurTimer.current) {
+        clearTimeout(searchBlurTimer.current);
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     const subscription = Keyboard.addListener(
@@ -212,10 +275,13 @@ export function DiscoveryMap({
 
   function changeSearchMethod(method: SearchMethod) {
     if (locationBusy) return;
+    cancelSearchBlur();
     lastSubmittedQuery.current = query.trim();
     Keyboard.dismiss();
     setSearchMethod(method);
+    queryRef.current = '';
     setQuery('');
+    setPlantSuggestionsOpen(false);
     resetPlantSearch();
     clearLocationSearch();
     setSelectedPinId(null);
@@ -309,7 +375,10 @@ export function DiscoveryMap({
   function resetMap() {
     setSelectedPinId(null);
     setOverlappingIds([]);
+    cancelSearchBlur();
+    queryRef.current = '';
     setQuery('');
+    setPlantSuggestionsOpen(false);
     resetPlantSearch();
     clearLocationSearch();
     setSheetExpanded(false);
@@ -333,8 +402,11 @@ export function DiscoveryMap({
       requestId: `preview-${Date.now()}`,
     };
     pendingMapFocus.current = target;
+    cancelSearchBlur();
     setQuery('');
+    queryRef.current = '';
     setSearchMethod('plants');
+    setPlantSuggestionsOpen(false);
     setSelectedPinId(null);
     setOverlappingIds([]);
     setLocationCandidates([]);
@@ -617,11 +689,19 @@ export function DiscoveryMap({
                 submitPlantSearch();
               }
             }}
-            onBlur={submitPlantSearch}
+            onBlur={handleSearchBlur}
             placeholder={searchMethod === 'plants' ? 'Search plants by name' : 'Search a park or street'}
             accessibilityLabel={searchMethod === 'plants' ? 'Search plants' : 'Search locations'}
             disabled={locationBusy}
           />
+          {searchMethod === 'plants' &&
+            plantSuggestionsOpen &&
+            plantSuggestions.length > 0 && (
+              <PlantNameSuggestions
+                suggestions={plantSuggestions}
+                onSelect={selectPlantSuggestion}
+              />
+            )}
           <View style={styles.searchMethods}>
             <BloomFilterChip
               label="Plants"
