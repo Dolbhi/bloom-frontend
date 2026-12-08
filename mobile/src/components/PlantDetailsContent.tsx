@@ -622,7 +622,9 @@ export function PlantDetailsContent({
                 </Text>
 
                 <Text style={styles.helper}>
-                  Confidence score: not available.
+                  {prediction.confidence != null
+                    ? `Confidence score: ${Math.round(prediction.confidence * 100)}%${prediction.confidenceLabel ? ` (${prediction.confidenceLabel})` : ''}`
+                    : 'Confidence score: not available.'}
                 </Text>
               </View>
 
@@ -716,6 +718,24 @@ export function PlantDetailsContent({
         <Text style={styles.bodyText}>
           {plant.description}
         </Text>
+        <Text style={styles.bodyText}>Growth habit: {plant.growthHabit ?? 'Unknown'}</Text>
+        <Text style={styles.bodyText}>Family: {plant.family ?? 'Unknown'}</Text>
+        <Text style={styles.bodyText}>
+          Typical flowering months: {plant.typicalFloweringMonths?.length
+            ? calendarMonths
+              .filter((month) => plant.typicalFloweringMonths?.includes(month.number))
+              .map((month) => month.name)
+              .join(', ')
+            : 'Unavailable'}
+        </Text>
+        <Text style={styles.helper}>
+          Species flowering months are separate from the predicted flowering window above.
+        </Text>
+        {Boolean(plant.hiddenSeedSightings) && (
+          <Text style={styles.helper}>
+            Some demonstration sightings are hidden from this gallery but may still contribute to backend predictions.
+          </Text>
+        )}
 
 
         <Text accessibilityRole="header" style={styles.sectionTitle}>

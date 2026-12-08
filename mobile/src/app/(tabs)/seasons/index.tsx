@@ -7,7 +7,7 @@ import { BloomFilterChip } from '../../../components/BloomFilterChip';
 import { BloomLogo } from '../../../components/BloomLogo';
 import { BloomPollenWarning } from '../../../components/BloomPollenWarning';
 import { BloomScreen } from '../../../components/BloomScreen';
-import { ControlSize, Radii, Spacing } from '../../../constants/theme';
+import { Radii, Spacing } from '../../../constants/theme';
 import { colors } from '../../../theme/colors';
 import { displayTypography } from '../../../theme/typography';
 import { useAuth } from '../../../context/AuthContext';
@@ -57,7 +57,7 @@ function SelectorSection({ label, items, columns }: {
 }
 
 export default function SeasonsScreen() {
-  const [selection, setSelection] = useState<CalendarSelection>({ month: 11 });
+  const [selection, setSelection] = useState<CalendarSelection>({ month: new Date().getMonth() + 1 });
   const { status: authStatus } = useAuth();
   const { status, plants, retry } = usePlantList();
   const {
@@ -105,6 +105,9 @@ export default function SeasonsScreen() {
       calendarPlantIds.size === 0 ||
       calendarPlantIds.has(plant.id)) &&
     plant.bloomMonths.some((month) => selectedMonths.includes(month)),
+  );
+  const typicalResults = plants?.filter((plant) =>
+    (plant.typicalFloweringMonths ?? []).some((month) => selectedMonths.includes(month)),
   );
   const count = results?.length ?? 0;
 
@@ -167,7 +170,7 @@ export default function SeasonsScreen() {
           </View>
           {status === 'error' && (
             <View style={styles.empty}>
-              <BloomButton label="Retry" accessibilityLabel="Retry loading sample plants" onPress={retry} />
+              <BloomButton label="Retry" accessibilityLabel="Retry loading plants" onPress={retry} />
             </View>
           )}
           {results && (count === 0 ? (
@@ -195,6 +198,76 @@ export default function SeasonsScreen() {
               <Text style={styles.chevron} aria-hidden>›</Text>
             </Pressable>
           )))}
+        </View>
+
+        <View style={styles.section}>
+          <Text accessibilityRole="header" style={displayTypography.sectionHeading}>
+            Recorded species flowering months
+          </Text>
+          <View style={[styles.card, styles.timelineCard]}>
+            {status === 'loading' ? (
+              <Text style={styles.empty}>Loading recorded flowering months…</Text>
+            ) : typicalResults?.length ? (
+              <>
+                {typicalResults.map((plant) => (
+                  <Pressable
+                    key={plant.id}
+                    style={({ pressed }) => [styles.plantRow, pressed && styles.pressed]}
+                    onPress={() => router.push({ pathname: '/seasons/plants/[id]', params: { id: plant.id } })}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Open ${plant.name} details`}
+                  >
+                    <PlantPreviewPhoto
+                      plantId={plant.id}
+                      photo={plant.photo}
+                      style={styles.photo}
+                      accessibilityLabel={`Photo of ${plant.name}`}
+                    />
+                    <View style={styles.plantInfo}>
+                      <Text style={styles.plantName}>{plant.name}</Text>
+                      <Text style={styles.meta}>
+                        {plant.category} · {plant.typicalFloweringMonths?.length ?? 0} recorded months
+                      </Text>
+                    </View>
+                    <Text style={styles.chevron} aria-hidden>›</Text>
+                  </Pressable>
+                ))}
+                {typicalResults.map((plant) => (
+                  <View key={`${plant.id}-timeline`} style={styles.trackedPlant}>
+                    <View style={styles.timelineTitle}>
+                      <Text style={styles.plantName}>{plant.name}</Text>
+                      <Text style={styles.meta}>Recorded species months</Text>
+                    </View>
+                    <View style={styles.timeline} aria-hidden>
+                      {calendarMonths.map(({ name, number }) => (
+                        <View key={name} style={[
+                          styles.monthMarker,
+                          selectedMonths.includes(number) && styles.selectedMarker,
+                        ]}>
+                          <View style={[
+                            styles.monthBar,
+                            plant.typicalFloweringMonths?.includes(number) && styles.floweringBar,
+                          ]} />
+                        </View>
+                      ))}
+                    </View>
+                  </View>
+                ))}
+                <View style={styles.timeline} aria-hidden>
+                  {calendarMonths.map(({ name, initial }) => (
+                    <Text key={name} style={styles.monthInitial}>{initial}</Text>
+                  ))}
+                </View>
+                <Text style={styles.body}>
+                  These are recorded species months, not local bloom predictions. Weather and location can affect flowering.
+                </Text>
+              </>
+            ) : (
+              <Text style={styles.empty}>
+                No recorded species flowering months overlap this selection.
+              </Text>
+            )}
+          </View>
         </View>
 
         <View style={styles.section}>
@@ -269,8 +342,9 @@ export default function SeasonsScreen() {
         </View>
 
         <BloomPollenWarning
-          title="Hay fever today · Example: Moderate"
-          body="Sample tree pollen information. Check a local forecast before planning a visit."
+          variant="unavailable"
+          title="Live pollen forecast unavailable"
+          body="Check Alerts for trusted local pollen information."
         />
         <BloomButton variant="secondary" label="Explore the map" width="100%" onPress={() => router.navigate('/')} />
       </View>

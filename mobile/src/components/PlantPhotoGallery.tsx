@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from 'react-native-paper';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { BloomButton } from './BloomButton';
+import { PhotoCredit } from './PhotoCredit';
 import { colors } from '../theme/colors';
 import type { PlantPhoto, PlantSubmission } from '../types/plant';
 
@@ -117,6 +118,9 @@ function PhotoViewer({
         {index > 0 && <GalleryArrow direction="left" onPress={() => showPhoto(index - 1)} />}
         {index < photos.length - 1 && <GalleryArrow direction="right" onPress={() => showPhoto(index + 1)} />}
       </View>
+      <ScrollView style={{ flexGrow: 0, maxHeight: 150 }} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 8 }}>
+        <PhotoCredit credit={photos[index]?.credit} />
+      </ScrollView>
       <View style={styles.viewerActions}>
         <BloomButton label="Close gallery" width="100%" onPress={onClose} />
       </View>
@@ -133,7 +137,11 @@ export function PlantPhotoGallery({ submissions, hasMore }: { submissions?: Plan
       const url = photo.photoUrl ?? photo.thumbnailUrl;
       if (!url || seen.has(url)) continue;
       seen.add(url);
-      photos.push({ ...photo, key: `${submission.id}:${photo.id}` });
+      photos.push({
+        ...photo,
+        credit: photo.credit ?? submission.photoCredit,
+        key: `${submission.id}:${photo.id}`,
+      });
     }
   }
   if (!photos.length) return <Text style={styles.body}>{submissions ? 'No community photographs to display.' : 'Photograph information unavailable.'}</Text>;

@@ -17,7 +17,7 @@ Use Node.js 22.13 or newer and npm. The handoff checks ran with Node.js 22.16.0 
 2. Configure the backend URL by copying `.env.example` to `.env.local` and replacing the example host:
 
    ```text
-   EXPO_PUBLIC_API_BASE_URL=https://your-backend.onrender.com/api/v1
+   EXPO_PUBLIC_API_URL=https://your-backend.onrender.com/api/v1
    ```
 
    The mobile app uses the backend login, refresh, logout, and notification endpoints. Refresh tokens are stored in Expo SecureStore on iOS and Android. Web sessions are memory-only.
@@ -29,7 +29,7 @@ The existing `lint` script invokes Expo lint, but this checkout has no ESLint co
 
 ## Local data and previews
 
-Plant data comes from the local mock adapter. Startup requires no API URL, credentials, or environment file.
+Plant discovery uses the backend API. Configure EXPO_PUBLIC_API_URL in mobile/.env.local before starting Expo.
 
 | Development route | Preview |
 | --- | --- |

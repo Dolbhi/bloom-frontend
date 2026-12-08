@@ -8,7 +8,11 @@ import type { ImageSourcePropType } from 'react-native';
 export type PlantCategory =
   | 'Trees'
   | 'Flowers'
-  | 'Shrubs';
+  | 'Shrubs'
+  | 'Herbs'
+  | 'Climbers'
+  | 'Unknown'
+  | 'Other';
 
 export type PollenLevel =
   | 'Low'
@@ -20,7 +24,15 @@ export type PollenLevel =
 // Community submission information
 // ============================================================
 
+export interface PhotoCredit {
+  attribution: string;
+  license: string;
+  source: string;
+  sourceUrl: string | null;
+}
+
 export interface PlantPhoto {
+  credit?: PhotoCredit | null;
   id: string;
   photoUrl: string | null;
   thumbnailUrl: string | null;
@@ -34,6 +46,7 @@ export interface PlantSightingLocation {
 }
 
 export interface PlantSubmission {
+  photoCredit?: PhotoCredit | null;
   id: string;
   contributorName: string;
   contributorId?: string;
@@ -52,6 +65,9 @@ export interface PlantSubmission {
 
 export interface BloomPrediction {
   summary: string;
+  confidence?: number | null;
+  confidenceLabel?: string | null;
+  method?: string | null;
   start: string | null;
   end: string | null;
   basedOn: number | null;
@@ -68,6 +84,9 @@ export type Plant = {
   name: string;
   scientificName: string;
   category: PlantCategory;
+  family?: string | null;
+  growthHabit?: string | null;
+  typicalFloweringMonths?: number[];
 
   // Whether the signed-in user tracks this plant.
   isTracked?: boolean;
@@ -95,10 +114,12 @@ export type Plant = {
   submissions?: PlantSubmission[];
 
   submissionCount?: number;
+  hiddenSeedSightings?: number;
   hasMoreSubmissions?: boolean;
   locations?: PlantSightingLocation[];
 
   prediction?: BloomPrediction | null;
 
   hasRealPhoto?: boolean;
+  heroPhotoCredit?: PhotoCredit | null;
 };

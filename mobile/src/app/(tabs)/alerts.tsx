@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Linking, StyleSheet, View } from 'react-native';
 import { Button, Text } from 'react-native-paper';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { router } from 'expo-router';
 
 import { authRequest } from '@/api/authApi';
@@ -14,6 +14,7 @@ import { BloomButton } from '@/components/BloomButton';
 import { BloomFilterChip } from '@/components/BloomFilterChip';
 import { BloomLogo } from '@/components/BloomLogo';
 import { BloomNotificationCard } from '@/components/BloomNotificationCard';
+import { BloomPollenWarning } from '@/components/BloomPollenWarning';
 import { BloomScreen } from '@/components/BloomScreen';
 import { Radii, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
@@ -22,6 +23,7 @@ import { displayTypography } from '@/theme/typography';
 import type { BloomNotification, NotificationKind } from '@/types/notification';
 
 type NotificationFilter = 'all' | NotificationKind;
+type InformationFilter = 'All' | 'Blooms' | 'Pollen';
 
 const notificationFilters: { value: NotificationFilter; label: string }[] = [
   { value: 'all', label: 'All' },
@@ -30,6 +32,8 @@ const notificationFilters: { value: NotificationFilter; label: string }[] = [
   { value: 'system', label: 'System' },
 ];
 
+const informationFilters: InformationFilter[] = ['All', 'Blooms', 'Pollen'];
+
 const externalResources = {
   pollen: {
     title: 'Melbourne Pollen',
@@ -37,10 +41,7 @@ const externalResources = {
   },
   thunderstormAsthma: {
     title: 'Victorian Department of Health',
-    url:
-      'https://www.health.vic.gov.au/' +
-      'environmental-health/' +
-      'epidemic-thunderstorm-asthma-risk-forecast',
+    url: 'https://www.health.vic.gov.au/environmental-health/epidemic-thunderstorm-asthma-risk-forecast',
   },
 } as const;
 
@@ -60,6 +61,7 @@ function messageFor(error: unknown) {
 
 export default function AlertsScreen() {
   const { status } = useAuth();
+  const [informationFilter, setInformationFilter] = useState<InformationFilter>('All');
   const [notificationFilter, setNotificationFilter] = useState<NotificationFilter>('all');
   const [notifications, setNotifications] = useState<BloomNotification[]>([]);
   const [busyIds, setBusyIds] = useState<Set<string>>(() => new Set());
@@ -145,6 +147,8 @@ export default function AlertsScreen() {
     (notification) => notificationFilter === 'all' || notification.kind === notificationFilter,
   );
   const unreadCount = notifications.filter((notification) => !notification.isRead).length;
+  const showPollen = informationFilter !== 'Blooms';
+  const showBlooms = informationFilter !== 'Pollen';
 
   return (
     <BloomScreen
@@ -153,7 +157,7 @@ export default function AlertsScreen() {
       header={
         <View style={styles.header}>
           <BloomLogo />
-          <Text style={styles.eyebrow}>MELBOURNE · BLOOM & POLLEN INFORMATION</Text>
+          <Text style={styles.eyebrow}>MELBOURNE · BLOOM &amp; POLLEN INFORMATION</Text>
           <Text accessibilityRole="header" style={displayTypography.screenHeading}>Alerts</Text>
           <Text style={styles.body}>View pollen information and notifications for your Bloom account.</Text>
         </View>
@@ -161,9 +165,7 @@ export default function AlertsScreen() {
     >
       <View style={styles.sections}>
         <View style={styles.card}>
-          <View style={styles.outlookTop}>
-            <Text style={styles.eyebrow}>LIVE POLLEN OUTLOOK</Text>
-          </View>
+          <Text style={styles.eyebrow}>LIVE POLLEN OUTLOOK</Text>
           <Text accessibilityRole="header" style={displayTypography.sectionHeading}>Pollen forecast unavailable</Text>
           <Text style={styles.body}>Bloom does not currently receive live pollen readings or forecasts.</Text>
           <Text style={styles.helper}>Use the trusted Melbourne Pollen resource below for current conditions.</Text>
@@ -171,46 +173,89 @@ export default function AlertsScreen() {
 
         <View style={styles.alerts}>
           <Text accessibilityRole="header" style={displayTypography.sectionHeading}>Trusted information</Text>
-
-          <View style={styles.card}>
-            <View style={styles.alertHeading}>
-              <MaterialCommunityIcons name="weather-windy" size={22} color={colors.leafGreen} aria-hidden />
-              <Text style={styles.eyebrow}>POLLEN FORECAST</Text>
-            </View>
-            <Text accessibilityRole="header" style={styles.cardTitle}>Check local pollen levels</Text>
-            <Text style={styles.body}>
-              Pollen conditions can change throughout the season. Check the latest regional forecast
-              before visiting gardens and parks.
-            </Text>
-            <Text style={styles.helper}>Source: Melbourne Pollen, University of Melbourne.</Text>
-            <BloomButton
-              label="View pollen forecast"
-              accessibilityLabel="Open Melbourne Pollen forecast in your browser"
-              width="100%"
-              onPress={() => { void openResource('pollen'); }}
-            />
-            <Text style={styles.helper}>Opens an external website. Internet access is required.</Text>
+          <View style={styles.filters}>
+            {informationFilters.map((value) => (
+              <BloomFilterChip
+                key={value}
+                label={informationFilter === value ? `✓ ${value}` : value}
+                accessibilityLabel={`${value} alert information`}
+                selected={informationFilter === value}
+                selectedTreatment="solid"
+                onPress={() => {
+                  setInformationFilter(value);
+                  setLinkError('');
+                }}
+              />
+            ))}
           </View>
 
-          <View style={styles.card}>
-            <View style={styles.alertHeading}>
-              <MaterialCommunityIcons name="weather-lightning-rainy" size={22} color={colors.leafGreen} aria-hidden />
-              <Text style={styles.eyebrow}>HEALTH INFORMATION</Text>
+          {showPollen && (
+            <>
+              <View style={styles.card}>
+                <View style={styles.alertHeading}>
+                  <MaterialCommunityIcons name="weather-windy" size={22} color={colors.leafGreen} accessible={false} />
+                  <Text style={styles.eyebrow}>POLLEN FORECAST</Text>
+                </View>
+                <Text accessibilityRole="header" style={styles.cardTitle}>Check local pollen levels</Text>
+                <Text style={styles.body}>
+                  Pollen conditions can change throughout the season. Check the latest regional forecast
+                  before visiting gardens and parks.
+                </Text>
+                <Text style={styles.helper}>Source: Melbourne Pollen, University of Melbourne.</Text>
+                <BloomButton
+                  label="View pollen forecast"
+                  accessibilityLabel="Open Melbourne Pollen forecast in your browser"
+                  width="100%"
+                  onPress={() => { void openResource('pollen'); }}
+                />
+                <Text style={styles.helper}>Opens an external website. Internet access is required.</Text>
+              </View>
+
+              <View style={styles.card}>
+                <View style={styles.alertHeading}>
+                  <MaterialCommunityIcons name="weather-lightning-rainy" size={22} color={colors.leafGreen} accessible={false} />
+                  <Text style={styles.eyebrow}>HEALTH INFORMATION</Text>
+                </View>
+                <Text accessibilityRole="header" style={styles.cardTitle}>Thunderstorm asthma</Text>
+                <Text style={styles.body}>
+                  Thunderstorm asthma risk is different from an ordinary pollen forecast. Consult the
+                  Victorian Government’s dedicated risk information.
+                </Text>
+                <Text style={styles.helper}>Source: Victorian Department of Health.</Text>
+                <BloomButton
+                  label="View asthma information"
+                  accessibilityLabel="Open Victorian thunderstorm asthma information in your browser"
+                  variant="secondary"
+                  width="100%"
+                  onPress={() => { void openResource('thunderstormAsthma'); }}
+                />
+              </View>
+              <BloomPollenWarning
+                variant="information"
+                title="Flowering does not measure pollen risk"
+                body="Bloom predictions estimate when plants may flower. They do not measure airborne pollen or predict your personal allergy symptoms."
+              />
+            </>
+          )}
+
+          {showBlooms && (
+            <View style={[styles.card, styles.seasonCard]}>
+              <View style={styles.alertHeading}>
+                <MaterialCommunityIcons name="flower-outline" size={22} color={colors.white} accessible={false} />
+                <Text style={[styles.eyebrow, styles.inverse]}>BLOOM PREDICTIONS</Text>
+              </View>
+              <Text accessibilityRole="header" style={[displayTypography.sectionHeading, styles.inverse]}>
+                Discover seasonal flowering
+              </Text>
+              <Text style={[styles.body, styles.inverse]}>
+                Explore estimated flowering periods and community plant sightings.
+              </Text>
+              <BloomButton label="Explore seasons" width="100%" onPress={() => router.navigate('/seasons')} />
+              <Text style={[styles.helper, styles.inverse]}>
+                Predictions are estimates, not guarantees of current flowering conditions.
+              </Text>
             </View>
-            <Text accessibilityRole="header" style={styles.cardTitle}>Thunderstorm asthma</Text>
-            <Text style={styles.body}>
-              Thunderstorm asthma risk is different from an ordinary pollen forecast. Consult the
-              Victorian Government’s dedicated risk information.
-            </Text>
-            <Text style={styles.helper}>Source: Victorian Department of Health.</Text>
-            <BloomButton
-              label="View asthma information"
-              accessibilityLabel="Open Victorian thunderstorm asthma information in your browser"
-              variant="secondary"
-              width="100%"
-              onPress={() => { void openResource('thunderstormAsthma'); }}
-            />
-          </View>
+          )}
 
           {linkError !== '' && (
             <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>
@@ -240,17 +285,14 @@ export default function AlertsScreen() {
             <View style={styles.card}>
               <Text accessibilityRole="header" style={styles.cardTitle}>Notifications unavailable</Text>
               <Text style={styles.body}>
-                Bloom notifications are not available right now. This feature will appear here once
-                it is enabled.
+                Bloom notifications are not available right now. This feature will appear here once it is enabled.
               </Text>
-              <Button mode="outlined" onPress={() => setReloadKey((key) => key + 1)}>
-                Retry
-              </Button>
+              <Button mode="outlined" onPress={() => setReloadKey((key) => key + 1)}>Retry</Button>
             </View>
           ) : (
             <>
               <View style={styles.summary}>
-                <MaterialCommunityIcons name="weather-partly-cloudy" size={32} color={colors.leafGreen} />
+                <MaterialCommunityIcons name="weather-partly-cloudy" size={32} color={colors.leafGreen} accessible={false} />
                 <View style={styles.summaryText}>
                   <Text style={styles.summaryTitle}>
                     {unreadCount === 0 ? 'All caught up' : `${unreadCount} unread notification${unreadCount === 1 ? '' : 's'}`}
@@ -271,9 +313,7 @@ export default function AlertsScreen() {
               {notificationError ? (
                 <View style={styles.errorBox}>
                   <Text accessibilityRole="alert" style={styles.error}>{notificationError}</Text>
-                  <Button mode="outlined" onPress={() => setReloadKey((key) => key + 1)}>
-                    Retry
-                  </Button>
+                  <Button mode="outlined" onPress={() => setReloadKey((key) => key + 1)}>Retry</Button>
                 </View>
               ) : null}
               {loadingNotifications ? (
@@ -300,6 +340,11 @@ export default function AlertsScreen() {
             </>
           )}
         </View>
+
+        <Text style={styles.notice}>
+          Bloom provides plant and flowering information, not medical advice or a personal allergy forecast.
+          Refer to trusted health services for current health guidance.
+        </Text>
       </View>
     </BloomScreen>
   );
@@ -310,6 +355,7 @@ const styles = StyleSheet.create({
   header: { gap: Spacing.twelve },
   sections: { gap: Spacing.four, marginTop: Spacing.four },
   alerts: { gap: Spacing.twelve },
+  eyebrow: { color: colors.leafGreen, fontFamily: 'NotoSans_700Bold', fontSize: 13, letterSpacing: 0.5, flexShrink: 1 },
   card: {
     backgroundColor: colors.white,
     borderColor: colors.border,
@@ -318,31 +364,6 @@ const styles = StyleSheet.create({
     padding: Spacing.three,
     gap: Spacing.twelve,
   },
-  outlookTop: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: Spacing.two,
-  },
-  eyebrow: {
-    color: colors.leafGreen,
-    fontFamily: 'NotoSans_700Bold',
-    fontSize: 13,
-    letterSpacing: 0.5,
-    flexShrink: 1,
-  },
-  badge: {
-    alignSelf: 'flex-start',
-    maxWidth: '100%',
-    overflow: 'hidden',
-    borderRadius: Radii[24],
-    paddingHorizontal: Spacing.twelve,
-    paddingVertical: Spacing.two,
-    fontFamily: 'NotoSans_700Bold',
-    fontSize: 13,
-    lineHeight: 19,
-  },
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   alertHeading: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   cardTitle: { color: colors.deepPlum, fontFamily: 'NotoSans_700Bold', fontSize: 17, lineHeight: 24 },
@@ -350,31 +371,13 @@ const styles = StyleSheet.create({
   helper: { color: colors.leafGreen, fontSize: 14, lineHeight: 22 },
   seasonCard: { backgroundColor: colors.leafGreen, borderColor: colors.leafGreen },
   inverse: { color: colors.white },
-  plantReference: {
-    backgroundColor: colors.white,
-    borderColor: colors.border,
-    borderWidth: 1,
-    borderRadius: Radii[16],
-    padding: Spacing.twelve,
-    gap: Spacing.twelve,
-  },
-  plantInfo: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.twelve },
-  plantText: { flex: 1, minWidth: 0, gap: Spacing.one },
-  photo: { width: 48, height: 48, borderRadius: Radii[12] },
-  summary: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.twelve,
-    padding: Spacing.three,
-    borderRadius: Radii[24],
-    backgroundColor: colors.paleGreen,
-  },
+  summary: { flexDirection: 'row', alignItems: 'center', gap: Spacing.twelve, padding: Spacing.three, borderRadius: Radii[24], backgroundColor: colors.paleGreen },
   summaryText: { flex: 1, minWidth: 0 },
   summaryTitle: { color: colors.deepPlum, fontFamily: 'NotoSans_700Bold', fontSize: 18 },
   status: { alignItems: 'center', gap: Spacing.twelve, paddingVertical: Spacing.three },
   empty: { color: colors.leafGreen, fontSize: 16, lineHeight: 24 },
   errorBox: { gap: Spacing.two },
-  error: { color: colors.purple, fontSize: 15, lineHeight: 23 },
+  error: { color: colors.pollenText, fontFamily: 'NotoSans_700Bold', fontSize: 15, lineHeight: 23 },
   disclaimer: { color: colors.leafGreen, fontSize: 14, lineHeight: 22 },
   notice: {
     color: colors.deepPlum,
