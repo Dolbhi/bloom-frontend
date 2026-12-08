@@ -125,7 +125,7 @@ function SelectorRow({ label, selectedKey, children }: {
 }
 
 export default function SeasonsScreen() {
-  const [selection, setSelection] = useState<CalendarSelection>({ month: 11 });
+  const [selection, setSelection] = useState<CalendarSelection>({ month: new Date().getMonth() + 1 });
   const { status, plants, retry } = usePlantList();
 
   const selectedMonth = 'month' in selection ? selection.month : undefined;
@@ -135,7 +135,7 @@ export default function SeasonsScreen() {
     : selection.season.months;
   const period = 'month' in selection ? monthNames[selection.month - 1] : selection.season.name;
   const results = plants?.filter((plant) =>
-    plant.bloomMonths.some((month) => selectedMonths.includes(month)),
+    (plant.typicalFloweringMonths ?? []).some((month) => selectedMonths.includes(month)),
   );
   const count = results?.length ?? 0;
 
@@ -146,10 +146,10 @@ export default function SeasonsScreen() {
       header={
         <View style={styles.header}>
           <View style={styles.logo}><BloomLogo /></View>
-          <Text style={styles.location}>MELBOURNE · SAMPLE CALENDAR</Text>
+          <Text style={styles.location}>TYPICAL FLOWERING CALENDAR</Text>
           <Text accessibilityRole="header" style={displayTypography.screenHeading}>Seasons</Text>
           <Text style={styles.body}>
-            Choose a season or month to explore example flowering windows for Melbourne.
+            Choose a season or month to explore recorded species flowering months. These are not local bloom predictions.
           </Text>
         </View>
       }
@@ -184,19 +184,19 @@ export default function SeasonsScreen() {
           <View style={styles.outlook}>
             <Text style={styles.outlookLabel}>{period} outlook</Text>
             <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={displayTypography.sectionHeading}>
-              {status === 'loading' ? 'Loading sample plants…'
-                : status === 'error' ? 'Couldn’t load sample plants.'
-                : status === 'empty' ? 'No sample plants are available.'
-                : `${count} matching sample ${count === 1 ? 'plant' : 'plants'}`}
+              {status === 'loading' ? 'Loading plants…'
+                : status === 'error' ? 'Couldn’t load plants.'
+                : status === 'empty' ? 'No plants are available.'
+                : `${count} matching ${count === 1 ? 'plant' : 'plants'}`}
             </Text>
           </View>
           {status === 'error' && (
             <View style={styles.empty}>
-              <BloomButton label="Retry" accessibilityLabel="Retry loading sample plants" onPress={retry} />
+              <BloomButton label="Retry" accessibilityLabel="Retry loading plants" onPress={retry} />
             </View>
           )}
           {results && (count === 0 ? (
-            <Text style={styles.empty}>No sample flowering windows overlap this selection.</Text>
+            <Text style={styles.empty}>No recorded flowering months overlap this selection.</Text>
           ) : results.map((plant) => (
             <Pressable
               key={plant.id}
@@ -205,12 +205,11 @@ export default function SeasonsScreen() {
               accessibilityRole="button"
               accessibilityHint="Opens plant details"
             >
-              <Image source={plant.photo} style={styles.photo} resizeMode="cover" accessible={false} aria-hidden />
+              <View style={[styles.photo, { backgroundColor: colors.paleGreen }]}>{plant.hasRealPhoto !== false && <Image source={plant.photo} style={styles.photo} resizeMode="cover" accessible={false} aria-hidden />}</View>
               <View style={styles.plantInfo}>
                 <Text style={styles.plantName}>{plant.name}</Text>
-                <Text style={styles.body}>{plant.location}</Text>
-                <Text style={styles.meta}>{plant.bloomWindow} · {plant.distanceKm.toFixed(1)} km sample distance</Text>
-                <Text style={styles.meta}>Sample status · {plant.bloomStatus}</Text>
+                <Text style={styles.body}>{plant.category}</Text>
+                <Text style={styles.meta}>Recorded flowering months · {plant.typicalFloweringMonths?.length ?? 0}</Text>
               </View>
               <Text style={styles.chevron} aria-hidden>›</Text>
             </Pressable>
@@ -224,7 +223,7 @@ export default function SeasonsScreen() {
               <View key={plant.id} style={styles.section}>
                 <View style={styles.timelineTitle}>
                   <Text style={styles.plantName}>{plant.name}</Text>
-                  <Text style={styles.meta}>{plant.bloomWindow}</Text>
+                  <Text style={styles.meta}>{plant.typicalFloweringMonths?.length ? "Recorded species months" : "Flowering months unavailable"}</Text>
                 </View>
                 <View style={styles.timeline} aria-hidden>
                   {calendarMonths.map(({ name, number }) => (
@@ -234,7 +233,7 @@ export default function SeasonsScreen() {
                     ]}>
                       <View style={[
                         styles.monthBar,
-                        plant.bloomMonths.includes(number) && styles.floweringBar,
+                        (plant.typicalFloweringMonths ?? []).includes(number) && styles.floweringBar,
                       ]} />
                     </View>
                   ))}
@@ -245,7 +244,7 @@ export default function SeasonsScreen() {
               {calendarMonths.map(({ name, initial }) => <Text key={name} style={styles.monthInitial}>{initial}</Text>)}
             </View>
             <Text style={styles.body}>
-              Example windows run January to December. Taller bars show flowering months, and outlines mark the selected period. Weather and location can affect flowering.
+              Recorded species months run January to December. Taller bars show flowering months, and outlines mark the selected period. Weather and location can affect flowering.
             </Text>
           </View>
         </View>}
@@ -257,8 +256,9 @@ export default function SeasonsScreen() {
         </View>
 
         <BloomPollenWarning
-          title="Hay fever today · Example: Moderate"
-          body="Sample tree pollen information. Check a local forecast before planning a visit."
+          variant="unavailable"
+          title="Live pollen forecast unavailable"
+          body="Check Alerts for trusted local pollen information."
         />
         <BloomButton variant="secondary" label="Explore the map" width="100%" onPress={() => router.navigate('/')} />
       </View>

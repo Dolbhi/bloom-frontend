@@ -21,16 +21,17 @@ export function PlantTile({ plant, onPress, width = '100%' }: PlantTileProps) {
   const cardStyle = [styles.card, { width }];
   const content = (
     <>
-      <Image
+      {plant.hasRealPhoto !== false ? <Image
         source={plant.photo}
         style={styles.image}
         resizeMode="cover"
         accessible={false}
         aria-hidden
         accessibilityIgnoresInvertColors
-      />
+      /> : <View style={[styles.image, { backgroundColor: colors.paleGreen, alignItems: 'center', justifyContent: 'center' }]}><Text style={styles.location}>No photo available</Text></View>}
       <View style={styles.content}>
         <Text style={styles.name}>{plant.name}</Text>
+        <Text style={styles.location}>{plant.category}</Text>
         {locationLine ? <Text style={styles.location}>{locationLine}</Text> : null}
         {status ? (
           <View style={styles.badge}>

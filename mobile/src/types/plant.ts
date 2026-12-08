@@ -8,7 +8,11 @@ import type { ImageSourcePropType } from 'react-native';
 export type PlantCategory =
   | 'Trees'
   | 'Flowers'
-  | 'Shrubs';
+  | 'Shrubs'
+  | 'Herbs'
+  | 'Climbers'
+  | 'Unknown'
+  | 'Other';
 
 export type PollenLevel =
   | 'Low'
@@ -61,6 +65,9 @@ export interface PlantSubmission {
 
 export interface BloomPrediction {
   summary: string;
+  confidence?: number | null;
+  confidenceLabel?: string | null;
+  method?: string | null;
   start: string | null;
   end: string | null;
   basedOn: number | null;
@@ -77,6 +84,9 @@ export type Plant = {
   name: string;
   scientificName: string;
   category: PlantCategory;
+  family?: string | null;
+  growthHabit?: string | null;
+  typicalFloweringMonths?: number[];
 
   location: string;
 

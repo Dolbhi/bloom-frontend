@@ -42,6 +42,9 @@ interface CreditRecord {
 }
 
 interface PlantRecord {
+  family?: string | null;
+  growth_habit?: string | null;
+  flowering_months?: string[] | null;
   hero_photo_credit?: CreditRecord | null;
   id: BackendId;
   common_name: string;
@@ -51,6 +54,9 @@ interface PlantRecord {
 }
 
 interface PredictionRecord {
+  confidence?: number | null;
+  confidence_label?: string | null;
+  method?: string | null;
   summary: string;
   bloom_status: string;
   start?: string | null;
@@ -278,6 +284,9 @@ function toPrediction(
       record.summary ||
       'Prediction summary unavailable',
 
+    confidence: typeof record.confidence === 'number' && Number.isFinite(record.confidence) && record.confidence >= 0 && record.confidence <= 1 ? record.confidence : null,
+    confidenceLabel: typeof record.confidence_label === 'string' ? record.confidence_label : null,
+    method: typeof record.method === 'string' ? record.method : null,
     start: record.start ?? null,
 
     end: record.end ?? null,
@@ -475,11 +484,16 @@ function toPlant(
     // Existing compatibility fields.
     // These are not verified classification
     // or geographic information.
-    category: 'Trees',
+    category: ({ tree: 'Trees', shrub: 'Shrubs', herb: 'Herbs', climber: 'Climbers' } as Record<string, Plant['category']>)[record.growth_habit?.trim().toLowerCase() ?? ''] ?? (record.growth_habit?.trim() ? 'Other' : 'Unknown'),
+    family: record.family ?? null,
+    growthHabit: record.growth_habit ?? null,
+    typicalFloweringMonths: Array.isArray(record.flowering_months)
+      ? [...new Set(record.flowering_months.filter(month => /^(0[1-9]|1[0-2])$/.test(month)).map(Number))].sort((a, b) => a - b)
+      : [],
 
     location: 'Location unavailable',
 
-    distanceKm: 0,
+    distanceKm: Number.NaN, // Unknown; not a measured distance.
 
     photo: heroPhotoUrl
       ? { uri: heroPhotoUrl }
@@ -533,24 +547,45 @@ export const plantApi: PlantApi = {
   // ----------------------------------------------------------
 
   async listPlants() {
-    const response = await getJson<
-      PlantRecord[] |
-      PaginatedResponse<PlantRecord>
-    >(plantsUrl);
-
-    const records = Array.isArray(response)
-      ? response
-      : response.results;
-
-    if (!Array.isArray(records)) {
-      throw new Error(
-        'Unexpected plant list response.',
-      );
+    const records = new Map<string, PlantRecord>();
+    const seen = new Set<string>();
+    const catalogue = new URL(plantsUrl);
+    let next: string | null = plantsUrl;
+    while (next) {
+      const url: URL = new URL(next, plantsUrl);
+      if (url.origin !== catalogue.origin || url.pathname.replace(/\/+$/, '') !== catalogue.pathname.replace(/\/+$/, '') || url.username || url.password || seen.has(url.href) || seen.size >= 100) {
+        throw new Error('Invalid or excessive catalogue pagination.');
+      }
+      seen.add(url.href);
+      const response: PlantRecord[] | PaginatedResponse<PlantRecord> = await getJson(url.href);
+      const page = Array.isArray(response) ? response : response.results;
+      if (!Array.isArray(page)) throw new Error('Unexpected plant list response.');
+      for (const record of page) records.set(String(record.id), record);
+      next = Array.isArray(response) ? null : response.next;
     }
-
-    return records.map(
-      (record) => toPlant(record),
-    );
+    // The catalogue does not yet expose photos or predictions. Enrich it
+    // using the public detail endpoint, with at most four requests in flight.
+    const cataloguePlants = [...records.values()];
+    const enriched: Plant[] = [];
+    for (let index = 0; index < cataloguePlants.length; index += 4) {
+      const batch = cataloguePlants.slice(index, index + 4);
+      const results = await Promise.all(batch.map(async (record): Promise<Plant> => {
+        try {
+          const detail = await getJson<PlantDetailRecord>(
+            `${plantsUrl}/${encodeURIComponent(String(record.id))}`,
+          );
+          if (String(detail.id) !== String(record.id)) {
+            throw new Error('Unexpected plant detail ID.');
+          }
+          return toPlant(record, detail);
+        } catch {
+          // Keep the catalogue usable if an individual detail request fails.
+          return toPlant(record);
+        }
+      }));
+      enriched.push(...results);
+    }
+    return enriched;
   },
 
 

@@ -1,3 +1,5 @@
+import { BloomFilterPanel } from '../../../components/BloomFilterPanel';
+import { emptyBloomFilters, type BloomFilterValues, hasActiveBloomFilters } from '../../../types/filters';
 import MaterialCommunityIcons from
   '@expo/vector-icons/MaterialCommunityIcons';
 
@@ -94,6 +96,10 @@ export default function DiscoveryScreen() {
   // Search and map state
   // ----------------------------------------------------------
 
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [filters, setFilters] = useState<BloomFilterValues>(emptyBloomFilters);
+  const [draft, setDraft] = useState<BloomFilterValues>(emptyBloomFilters);
+  const activeFilters = hasActiveBloomFilters(filters);
   const [query, setQuery] =
     useState('');
 
@@ -132,12 +138,12 @@ export default function DiscoveryScreen() {
         `${plant.name} ${plant.scientificName}`
           .toLowerCase();
 
-      return searchable.includes(
-        searchQuery,
-      );
+      return searchable.includes(searchQuery)
+        && (!filters.plantTypes.length || filters.plantTypes.includes(plant.category))
+        && (!filters.months.length || (plant.typicalFloweringMonths ?? []).some(month => filters.months.includes(month)));
     }) ?? [],
 
-    [plants, searchQuery],
+    [plants, searchQuery, filters],
   );
 
 
@@ -147,6 +153,10 @@ export default function DiscoveryScreen() {
 
   const filteredPins = useMemo(
     () => {
+      if (activeFilters) {
+        const ids = new Set(filtered.map(plant => plant.id));
+        return pins.filter(pin => ids.has(pin.plant.id));
+      }
       if (!searchQuery) {
         return pins;
       }
@@ -167,7 +177,7 @@ export default function DiscoveryScreen() {
       });
     },
 
-    [pins, plants, searchQuery],
+    [pins, plants, searchQuery, activeFilters, filtered],
   );
 
 
@@ -256,6 +266,13 @@ export default function DiscoveryScreen() {
         Use location search on mobile to explore another area.
       </Text>
 
+
+      <View style={{ marginTop: 12, gap: 12 }}>
+        <BloomButton label={filterOpen ? 'Close filters' : activeFilters ? 'Filter plants (active)' : 'Filter plants'} variant="secondary" width="100%" onPress={() => { setDraft(filters); setFilterOpen(!filterOpen); }} />
+        {filterOpen && <View style={styles.errorCard}>
+          <BloomFilterPanel botanicalOnly value={draft} onChange={setDraft} plantTypeOptions={['Trees', 'Shrubs', 'Herbs', 'Climbers', 'Other', 'Unknown']} onClear={() => setDraft(emptyBloomFilters)} onApply={() => { setFilters(draft); setFilterOpen(false); }} />
+        </View>}
+      </View>
 
       {/* ======================================================
           Section 2: Interactive geographic map
@@ -455,7 +472,7 @@ export default function DiscoveryScreen() {
 
         <Text style={styles.emptyState}>
           No plants match your search.
-          Try another plant name.
+          Try another plant name or clear your filters.
         </Text>
 
       )}
