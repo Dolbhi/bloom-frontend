@@ -1,3 +1,4 @@
+import { ApiRequestError } from './authApi';
 import { apiBaseUrl } from './apiClient';
 import type {
   BloomNotification,
@@ -16,6 +17,22 @@ export type AuthenticatedRequest = <T>(
   path: string,
   options?: { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: unknown },
 ) => Promise<T>;
+
+/**
+ * The notification endpoints are not implemented by the backend yet
+ * (see CONTRACT.md section 6.6), so callers render an explicit
+ * "notifications unavailable" state instead of substituting mock data.
+ */
+export class NotificationsUnavailableError extends Error {
+  constructor() {
+    super('Notifications are not available right now.');
+    this.name = 'NotificationsUnavailableError';
+  }
+}
+
+function isNotFound(error: unknown): boolean {
+  return error instanceof ApiRequestError && error.status === 404;
+}
 
 function toBloomNotification(notification: NotificationDto): BloomNotification {
   return {
@@ -50,19 +67,26 @@ export function createNotificationApi(request: AuthenticatedRequest) {
       const seenCursors = new Set<string>();
       let cursor: string | undefined;
 
-      while (true) {
-        const query = new URLSearchParams({ limit: '50' });
-        if (cursor) query.set('cursor', cursor);
+      try {
+        while (true) {
+          const query = new URLSearchParams({ limit: '50' });
+          if (cursor) query.set('cursor', cursor);
 
-        const page = await request<NotificationPage>(`/notifications/?${query.toString()}`);
-        notifications.push(...page.results.map(toBloomNotification));
-        if (!page.next) return notifications;
+          const page = await request<NotificationPage>(`/notifications/?${query.toString()}`);
+          notifications.push(...page.results.map(toBloomNotification));
+          if (!page.next) return notifications;
 
-        cursor = cursorFromNextPage(page.next);
-        if (seenCursors.has(cursor)) {
-          throw new Error('The notifications response repeated a pagination cursor.');
+          cursor = cursorFromNextPage(page.next);
+          if (seenCursors.has(cursor)) {
+            throw new Error('The notifications response repeated a pagination cursor.');
+          }
+          seenCursors.add(cursor);
         }
-        seenCursors.add(cursor);
+      } catch (error) {
+        if (isNotFound(error)) {
+          throw new NotificationsUnavailableError();
+        }
+        throw error;
       }
     },
 

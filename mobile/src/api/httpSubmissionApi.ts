@@ -99,6 +99,39 @@ function isNonEmptyString(
   );
 }
 
+/**
+ * Extract a user-facing message from a server error body.
+ *
+ * Prefers the contract's `detail` field, then the first string or
+ * string-array field (for example a DRF field validation error).
+ */
+function getResponseErrorMessage(
+  body: unknown,
+): string | null {
+  if (!isRecord(body)) {
+    return null;
+  }
+
+  if (isNonEmptyString(body.detail)) {
+    return body.detail;
+  }
+
+  for (const value of Object.values(body)) {
+    if (isNonEmptyString(value)) {
+      return value;
+    }
+
+    if (
+      Array.isArray(value) &&
+      isNonEmptyString(value[0])
+    ) {
+      return value[0];
+    }
+  }
+
+  return null;
+}
+
 function checkCancelled(
   operation: SubmissionOperation,
   options?: SubmissionRequestOptions,
@@ -205,7 +238,8 @@ export function createHttpSubmissionApi(
       throw new SubmissionApiError(
         operation,
         'http',
-        `Unexpected API response (${response.status}).`,
+        getResponseErrorMessage(response.body) ??
+          `Unexpected API response (${response.status}).`,
         response.status,
       );
     }

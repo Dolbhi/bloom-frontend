@@ -309,6 +309,7 @@ export function PlantDetailsContent({
 
   const showHeroPhoto =
     plant.hasRealPhoto === true &&
+    plant.photo !== null &&
     !heroImageFailed;
 
   const totalSubmissions =
@@ -335,7 +336,7 @@ export function PlantDetailsContent({
   const hero = (
     <View style={styles.hero}>
 
-      {showHeroPhoto ? (
+      {showHeroPhoto && plant.photo ? (
         <Image
           source={plant.photo}
           style={styles.heroImage}

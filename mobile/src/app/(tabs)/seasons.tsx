@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Image, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
 import { router } from 'expo-router';
 import { BloomButton } from '../../components/BloomButton';
@@ -12,6 +12,8 @@ import { colors } from '../../theme/colors';
 import { displayTypography } from '../../theme/typography';
 import { usePlantList } from '../../hooks/usePlantList';
 import { calendarMonths, monthNames } from '../../utils/calendar';
+import { getCalendar, type CalendarResponse, type CalendarSeason } from '../../api/calendarApi';
+import { PlantPreviewPhoto } from '../../components/PlantPreviewPhoto';
 
 const seasons = [
   { name: 'Summer', months: [12, 1, 2] },
@@ -127,14 +129,45 @@ function SelectorRow({ label, selectedKey, children }: {
 export default function SeasonsScreen() {
   const [selection, setSelection] = useState<CalendarSelection>({ month: 11 });
   const { status, plants, retry } = usePlantList();
+  const [calendar, setCalendar] = useState<CalendarResponse | null>(null);
+  const [calendarStatus, setCalendarStatus] = useState<'loading' | 'success' | 'error'>('loading');
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const season = 'month' in selection
+      ? undefined
+      : selection.season.name.toLowerCase() as CalendarSeason;
+
+    getCalendar(-37.8136, 144.9631, season, controller.signal)
+      .then((response) => {
+        setCalendar(response);
+        setCalendarStatus('success');
+      })
+      .catch((error) => {
+        if (!(error instanceof DOMException && error.name === 'AbortError')) {
+          setCalendarStatus('error');
+        }
+      });
+    return () => controller.abort();
+  }, [selection]);
 
   const selectedMonth = 'month' in selection ? selection.month : undefined;
   const selectedSeason = 'season' in selection ? selection.season : undefined;
+  const calendarRelevant = selectedSeason !== undefined;
   const selectedMonths: readonly number[] = 'month' in selection
     ? [selection.month]
     : selection.season.months;
   const period = 'month' in selection ? monthNames[selection.month - 1] : selection.season.name;
+  const calendarPlantIds =
+    selectedSeason &&
+    calendar &&
+    calendar.season === selectedSeason.name.toLowerCase()
+      ? new Set(calendar.timeline.map((plant) => plant.plant_id))
+      : null;
   const results = plants?.filter((plant) =>
+    (calendarPlantIds === null ||
+      calendarPlantIds.size === 0 ||
+      calendarPlantIds.has(plant.id)) &&
     plant.bloomMonths.some((month) => selectedMonths.includes(month)),
   );
   const count = results?.length ?? 0;
@@ -146,10 +179,10 @@ export default function SeasonsScreen() {
       header={
         <View style={styles.header}>
           <View style={styles.logo}><BloomLogo /></View>
-          <Text style={styles.location}>MELBOURNE · SAMPLE CALENDAR</Text>
+          <Text style={styles.location}>MELBOURNE · BLOOM CALENDAR</Text>
           <Text accessibilityRole="header" style={displayTypography.screenHeading}>Seasons</Text>
           <Text style={styles.body}>
-            Choose a season or month to explore example flowering windows for Melbourne.
+            Choose a season or month to explore flowering windows for Melbourne.
           </Text>
         </View>
       }
@@ -184,10 +217,10 @@ export default function SeasonsScreen() {
           <View style={styles.outlook}>
             <Text style={styles.outlookLabel}>{period} outlook</Text>
             <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={displayTypography.sectionHeading}>
-              {status === 'loading' ? 'Loading sample plants…'
-                : status === 'error' ? 'Couldn’t load sample plants.'
-                : status === 'empty' ? 'No sample plants are available.'
-                : `${count} matching sample ${count === 1 ? 'plant' : 'plants'}`}
+              {status === 'loading' || (calendarRelevant && calendarStatus === 'loading') ? 'Loading plants…'
+                : status === 'error' || (calendarRelevant && calendarStatus === 'error') ? 'Couldn’t load the bloom calendar.'
+                : status === 'empty' ? 'No plants are available.'
+                : `${count} matching ${count === 1 ? 'plant' : 'plants'}`}
             </Text>
           </View>
           {status === 'error' && (
@@ -196,7 +229,7 @@ export default function SeasonsScreen() {
             </View>
           )}
           {results && (count === 0 ? (
-            <Text style={styles.empty}>No sample flowering windows overlap this selection.</Text>
+            <Text style={styles.empty}>No flowering windows overlap this selection.</Text>
           ) : results.map((plant) => (
             <Pressable
               key={plant.id}
@@ -205,12 +238,17 @@ export default function SeasonsScreen() {
               accessibilityRole="button"
               accessibilityHint="Opens plant details"
             >
-              <Image source={plant.photo} style={styles.photo} resizeMode="cover" accessible={false} aria-hidden />
+              <PlantPreviewPhoto
+                plantId={plant.id}
+                photo={plant.photo}
+                style={styles.photo}
+                accessibilityLabel={`Photo of ${plant.name}`}
+              />
               <View style={styles.plantInfo}>
                 <Text style={styles.plantName}>{plant.name}</Text>
-                <Text style={styles.body}>{plant.location}</Text>
-                <Text style={styles.meta}>{plant.bloomWindow} · {plant.distanceKm.toFixed(1)} km sample distance</Text>
-                <Text style={styles.meta}>Sample status · {plant.bloomStatus}</Text>
+                {plant.location ? <Text style={styles.body}>{plant.location}</Text> : null}
+                <Text style={styles.meta}>{plant.bloomWindow}</Text>
+                <Text style={styles.meta}>{plant.bloomStatus}</Text>
               </View>
               <Text style={styles.chevron} aria-hidden>›</Text>
             </Pressable>

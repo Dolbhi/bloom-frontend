@@ -42,6 +42,23 @@ type AuthTokens = {
 let accessToken: string | null = null;
 let refreshPromise: Promise<string | null> | null = null;
 
+/**
+ * An authenticated request that failed with a non-2xx HTTP status.
+ *
+ * The status is exposed so callers can distinguish expected conditions
+ * (such as an endpoint that is not implemented yet) without matching
+ * against human-readable error text.
+ */
+export class ApiRequestError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number,
+  ) {
+    super(message);
+    this.name = 'ApiRequestError';
+  }
+}
+
 export function setAccessToken(token: string | null) {
   accessToken = token;
 }
@@ -59,11 +76,18 @@ async function parseError(response: Response): Promise<string> {
   return `Request failed (${response.status})`;
 }
 
-export async function authRequest<T>(
+/**
+ * Perform an authenticated request and return the raw response.
+ *
+ * Unlike authRequest, non-2xx responses (for example 400 validation
+ * errors) are returned rather than thrown so callers can map the real
+ * HTTP status and server message.
+ */
+export async function authRequestResponse(
   path: string,
   init: RequestInit = {},
   retryAfterRefresh = true,
-): Promise<T> {
+): Promise<Response> {
   const headers = new Headers(init.headers);
   headers.set('Accept', 'application/json');
   if (init.body && !headers.has('Content-Type')) {
@@ -78,9 +102,18 @@ export async function authRequest<T>(
       await signOut();
       throw new Error('Your session has expired. Please sign in again.');
     }
-    return authRequest<T>(path, init, false);
+    return authRequestResponse(path, init, false);
   }
-  if (!response.ok) throw new Error(await parseError(response));
+  return response;
+}
+
+export async function authRequest<T>(
+  path: string,
+  init: RequestInit = {},
+  retryAfterRefresh = true,
+): Promise<T> {
+  const response = await authRequestResponse(path, init, retryAfterRefresh);
+  if (!response.ok) throw new ApiRequestError(await parseError(response), response.status);
   if (response.status === 204) return undefined as T;
   return await response.json() as T;
 }

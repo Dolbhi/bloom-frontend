@@ -16,7 +16,6 @@ import {
 // ============================================================
 
 export interface PhotoTransferConfig {
-  allowedOrigins: readonly string[];
   allowDevelopmentHttp?: boolean;
 }
 
@@ -28,10 +27,6 @@ export interface PhotoTransferConfig {
 export function createPhotoTransfer(
   config: PhotoTransferConfig,
 ): SubmissionPhotoTransfer {
-  const allowedOrigins = new Set(
-    config.allowedOrigins,
-  );
-
   return {
 
     // --------------------------------------------------------
@@ -103,15 +98,6 @@ export function createPhotoTransfer(
           'Invalid photograph upload destination.',
         );
       }
-
-      if (
-        !allowedOrigins.has(destination.origin)
-      ) {
-        throw new Error(
-          'Photograph upload destination is not authorised.',
-        );
-      }
-
 
       // ------------------------------------------------------
       // Validate upload instructions

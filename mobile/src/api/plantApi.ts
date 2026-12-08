@@ -39,6 +39,9 @@ interface PlantRecord {
   scientific_name: string | null;
   description: string;
   hero_photo_url?: string | null;
+  family?: string | null;
+  growth_habit?: string | null;
+  flowering_months?: string[];
 }
 
 interface PredictionRecord {
@@ -100,6 +103,9 @@ if (!API_URL) {
 
 const plantsUrl =
   `${API_URL.replace(/\/+$/, '')}/plants`;
+
+const previewPhotoRequests =
+  new Map<string, Promise<string | null>>();
 
 
 // ============================================================
@@ -425,7 +431,13 @@ function toPlant(
         prediction.start,
         prediction.end,
       )
-    : [];
+    : (record.flowering_months ?? [])
+        .map((month) => Number(month))
+        .filter((month) =>
+          Number.isInteger(month) &&
+          month >= 1 &&
+          month <= 12,
+        );
 
   return {
     id: String(record.id),
@@ -440,18 +452,14 @@ function toPlant(
       record.description ||
       'No plant description available.',
 
-    // Existing compatibility fields.
-    // These are not verified classification
-    // or geographic information.
-    category: 'Trees',
+    category:
+      /shrub|bush/i.test(record.growth_habit ?? '')
+        ? 'Shrubs'
+        : /flower|herb|vine/i.test(record.growth_habit ?? '')
+          ? 'Flowers'
+          : 'Trees',
 
-    location: 'Location unavailable',
-
-    distanceKm: 0,
-
-    photo: heroPhotoUrl
-      ? { uri: heroPhotoUrl }
-      : require('../../assets/mock/cherry.jpg'),
+    photo: heroPhotoUrl ? { uri: heroPhotoUrl } : null,
 
     hasRealPhoto: heroPhotoUrl !== null,
 
@@ -465,9 +473,8 @@ function toPlant(
       prediction?.status ??
       'Unknown',
 
-    // Retained for compatibility with other
-    // screens. Not a verified pollen risk.
-    pollenLevel: 'High',
+    // Pollen levels are intentionally omitted:
+    // CONTRACT.md 6.4 has no pollen provider endpoint.
 
     contributorNote:
       'No contributor notes available',
@@ -543,3 +550,40 @@ export const plantApi: PlantApi = {
     return toPlant(record, record);
   },
 };
+
+export function getPlantPreviewPhoto(
+  id: string,
+): Promise<string | null> {
+  const cached = previewPhotoRequests.get(id);
+  if (cached) return cached;
+
+  const request = (async () => {
+    const response = await fetch(
+      `${plantsUrl}/${encodeURIComponent(id)}`,
+    );
+    if (response.status === 404) return null;
+    if (!response.ok) {
+      throw new Error(
+        `Plant API request failed (${response.status})`,
+      );
+    }
+
+    const details =
+      (await response.json()) as PlantDetailRecord;
+    const heroPhoto = safePhotoUrl(details.hero_photo_url);
+    if (heroPhoto) return heroPhoto;
+
+    const galleryPhoto = getSubmissionRecords(details)
+      .flatMap(toPhotos)
+      .find((photo) => photo.photoUrl || photo.thumbnailUrl);
+    return galleryPhoto?.photoUrl ?? galleryPhoto?.thumbnailUrl ?? null;
+  })();
+
+  previewPhotoRequests.set(id, request);
+  void request.catch(() => {
+    if (previewPhotoRequests.get(id) === request) {
+      previewPhotoRequests.delete(id);
+    }
+  });
+  return request;
+}
