@@ -40,3 +40,32 @@ export type NotificationDeviceResponse = NotificationDevice & {
   created_at: string;
   updated_at: string;
 };
+
+/** Raw alert preferences response as returned by the backend API. */
+export type AlertPreferencesDto = {
+  lat: number | null;
+  lng: number | null;
+  radius_km: number;
+  bloom_alerts_enabled: boolean;
+  hay_fever_alerts_enabled: boolean;
+  updated_at: string;
+};
+
+/** Alert preferences normalized for the app. */
+export type AlertPreferences = {
+  lat: number | null;
+  lng: number | null;
+  radiusKm: number;
+  bloomAlertsEnabled: boolean;
+  hayFeverAlertsEnabled: boolean;
+  updatedAt: string;
+};
+
+/** Fields accepted by `PATCH /alerts/preferences/`. */
+export type AlertPreferencesPatch = {
+  lat?: number | null;
+  lng?: number | null;
+  radius_km?: number;
+  bloom_alerts_enabled?: boolean;
+  hay_fever_alerts_enabled?: boolean;
+};

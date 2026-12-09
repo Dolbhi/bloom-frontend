@@ -4,12 +4,12 @@ import { Button, Text } from 'react-native-paper';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { router } from 'expo-router';
 
-import { authRequest } from '@/api/authApi';
 import {
   createNotificationApi,
+  notificationRequest,
   NotificationsUnavailableError,
-  type AuthenticatedRequest,
 } from '@/api/notificationApi';
+import { AlertPreferencesCard } from '@/components/AlertPreferencesCard';
 import { BloomButton } from '@/components/BloomButton';
 import { BloomFilterChip } from '@/components/BloomFilterChip';
 import { BloomLogo } from '@/components/BloomLogo';
@@ -47,14 +47,6 @@ const externalResources = {
 
 type ResourceKey = keyof typeof externalResources;
 
-const requestNotifications: AuthenticatedRequest = <T,>(
-  path: string,
-  options?: { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: unknown },
-) => authRequest<T>(path, {
-  method: options?.method,
-  body: options?.body === undefined ? undefined : JSON.stringify(options.body),
-});
-
 function messageFor(error: unknown) {
   return error instanceof Error ? error.message : 'Unable to load notifications.';
 }
@@ -70,7 +62,7 @@ export default function AlertsScreen() {
   const [notificationError, setNotificationError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [linkError, setLinkError] = useState('');
-  const api = useMemo(() => createNotificationApi(requestNotifications), []);
+  const api = useMemo(() => createNotificationApi(notificationRequest), []);
 
   const openResource = async (resource: ResourceKey) => {
     setLinkError('');
@@ -168,7 +160,10 @@ export default function AlertsScreen() {
           <Text style={styles.eyebrow}>LIVE POLLEN OUTLOOK</Text>
           <Text accessibilityRole="header" style={displayTypography.sectionHeading}>Pollen forecast unavailable</Text>
           <Text style={styles.body}>Bloom does not currently receive live pollen readings or forecasts.</Text>
-          <Text style={styles.helper}>Use the trusted Melbourne Pollen resource below for current conditions.</Text>
+          <Text style={styles.helper}>
+            Hay-fever alerts combine bloom predictions with each plant’s allergen level. They are not live
+            pollen measurements. Use the trusted Melbourne Pollen resource below for current conditions.
+          </Text>
         </View>
 
         <View style={styles.alerts}>
@@ -264,6 +259,13 @@ export default function AlertsScreen() {
           )}
         </View>
 
+        {status === 'authenticated' && (
+          <View style={styles.alerts}>
+            <Text accessibilityRole="header" style={displayTypography.sectionHeading}>Alert preferences</Text>
+            <AlertPreferencesCard />
+          </View>
+        )}
+
         <View style={styles.alerts}>
           <Text accessibilityRole="header" style={displayTypography.sectionHeading}>Notifications</Text>
           {status === 'loading' ? (
@@ -335,7 +337,8 @@ export default function AlertsScreen() {
                 ))
               )}
               <Text style={styles.disclaimer}>
-                Automatic notification generation and push delivery are not enabled yet.
+                Alerts are generated from your saved alert location and preferences. Push delivery is not
+                enabled yet.
               </Text>
             </>
           )}

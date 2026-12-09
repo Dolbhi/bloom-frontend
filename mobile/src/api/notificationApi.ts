@@ -1,6 +1,9 @@
-import { ApiRequestError } from './authApi';
+import { ApiRequestError, authRequest } from './authApi';
 import { apiBaseUrl } from './apiClient';
 import type {
+  AlertPreferences,
+  AlertPreferencesDto,
+  AlertPreferencesPatch,
   BloomNotification,
   NotificationDevice,
   NotificationDeviceResponse,
@@ -18,6 +21,15 @@ export type AuthenticatedRequest = <T>(
   options?: { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: unknown },
 ) => Promise<T>;
 
+/** Authenticated JSON transport shared by notification and alert callers. */
+export const notificationRequest: AuthenticatedRequest = <T,>(
+  path: string,
+  options?: { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: unknown },
+) => authRequest<T>(path, {
+  method: options?.method,
+  body: options?.body === undefined ? undefined : JSON.stringify(options.body),
+});
+
 /**
  * The notification endpoints are not implemented by the backend yet
  * (see CONTRACT.md section 6.6), so callers render an explicit
@@ -27,6 +39,14 @@ export class NotificationsUnavailableError extends Error {
   constructor() {
     super('Notifications are not available right now.');
     this.name = 'NotificationsUnavailableError';
+  }
+}
+
+/** Raised when the backend does not expose alert preferences yet. */
+export class AlertPreferencesUnavailableError extends Error {
+  constructor() {
+    super('Alert settings are not available right now.');
+    this.name = 'AlertPreferencesUnavailableError';
   }
 }
 
@@ -46,6 +66,17 @@ function toBloomNotification(notification: NotificationDto): BloomNotification {
     readAt: notification.read_at,
     dismissedAt: notification.dismissed_at,
     isRead: notification.is_read,
+  };
+}
+
+function toAlertPreferences(preferences: AlertPreferencesDto): AlertPreferences {
+  return {
+    lat: preferences.lat,
+    lng: preferences.lng,
+    radiusKm: preferences.radius_km,
+    bloomAlertsEnabled: preferences.bloom_alerts_enabled,
+    hayFeverAlertsEnabled: preferences.hay_fever_alerts_enabled,
+    updatedAt: preferences.updated_at,
   };
 }
 
@@ -112,6 +143,29 @@ export function createNotificationApi(request: AuthenticatedRequest) {
         { method: 'POST' },
       );
       return toBloomNotification(notification);
+    },
+
+    async getAlertPreferences(): Promise<AlertPreferences> {
+      try {
+        const preferences = await request<AlertPreferencesDto>('/alerts/preferences/');
+        return toAlertPreferences(preferences);
+      } catch (error) {
+        if (isNotFound(error)) throw new AlertPreferencesUnavailableError();
+        throw error;
+      }
+    },
+
+    async updateAlertPreferences(patch: AlertPreferencesPatch): Promise<AlertPreferences> {
+      try {
+        const preferences = await request<AlertPreferencesDto>('/alerts/preferences/', {
+          method: 'PATCH',
+          body: patch,
+        });
+        return toAlertPreferences(preferences);
+      } catch (error) {
+        if (isNotFound(error)) throw new AlertPreferencesUnavailableError();
+        throw error;
+      }
     },
   };
 }

@@ -20,12 +20,18 @@ interface LocationPickerProps {
   value: PlantLocation | null;
   onChange: (location: PlantLocation | null) => void;
   disabled?: boolean;
+  title?: string;
+  description?: string;
+  showClearButton?: boolean;
 }
 
 export function LocationPicker({
   value,
   onChange,
   disabled = false,
+  title = 'Sighting location',
+  description = 'Choose where you saw the plant. You can use your current location or select a location manually.',
+  showClearButton = true,
 }: LocationPickerProps) {
   const [draftLocation, setDraftLocation] =
     useState<PlantLocation | null>(value);
@@ -104,13 +110,11 @@ export function LocationPicker({
         accessibilityRole="header"
         style={styles.heading}
       >
-        Sighting location
+        {title}
       </Text>
 
       <Text style={styles.body}>
-        Choose where you saw the plant. You can use
-        your current location or select a location
-        manually.
+        {description}
       </Text>
 
       <BloomButton
@@ -215,13 +219,15 @@ export function LocationPicker({
         onPress={confirmLocation}
       />
 
-      <BloomButton
-        label="Clear location"
-        variant="secondary"
-        width="100%"
-        disabled={busy || !draftLocation}
-        onPress={clearLocation}
-      />
+      {showClearButton && (
+        <BloomButton
+          label="Clear location"
+          variant="secondary"
+          width="100%"
+          disabled={busy || !draftLocation}
+          onPress={clearLocation}
+        />
+      )}
 
       <Text style={styles.caption}>
         GPS permission is optional. You can select
