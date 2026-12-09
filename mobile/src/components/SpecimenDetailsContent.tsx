@@ -363,6 +363,53 @@ export function SpecimenDetailsContent({
     .filter(Boolean)
     .join(' · ');
 
+  // Community and imported sightings are different sources of the same
+  // record, so present them as one chronological list. Each card's title
+  // still identifies its source.
+  type SpecimenSighting =
+    | {
+        kind: 'community';
+        submission: PlantSubmission;
+        observedAt: string | null;
+      }
+    | {
+        kind: 'imported';
+        sighting: SpecimenExternalSighting;
+        observedAt: string | null;
+      };
+
+  const sightings: SpecimenSighting[] = [
+    ...specimen.submissions.map(
+      (submission): SpecimenSighting => ({
+        kind: 'community',
+        submission,
+        observedAt:
+          submission.observedAt ?? submission.submittedAt,
+      }),
+    ),
+    ...specimen.externalSightings.map(
+      (sighting): SpecimenSighting => ({
+        kind: 'imported',
+        sighting,
+        observedAt: sighting.observedAt,
+      }),
+    ),
+  ].sort((left, right) => {
+    const leftTime = left.observedAt
+      ? Date.parse(left.observedAt)
+      : NaN;
+    const rightTime = right.observedAt
+      ? Date.parse(right.observedAt)
+      : NaN;
+    const leftValid = Number.isFinite(leftTime);
+    const rightValid = Number.isFinite(rightTime);
+
+    if (leftValid && rightValid) return rightTime - leftTime;
+    if (leftValid) return -1;
+    if (rightValid) return 1;
+    return 0;
+  });
+
   const hero = (
     <View style={styles.hero}>
       {showHeroPhoto ? (
@@ -501,57 +548,42 @@ export function SpecimenDetailsContent({
           emptyMessage="No photographs are available for this specimen."
         />
 
-        {/* Community sightings */}
+        {/* Sightings — community and imported together, newest first */}
         <Text
           accessibilityRole="header"
           style={styles.sectionTitle}
         >
-          Community sightings
+          Sightings
         </Text>
 
         <Text style={styles.bodyText}>
-          Flowering records from Bloom contributors for this specimen.
+          Flowering records from Bloom contributors and imported
+          sources for this specimen.
         </Text>
 
-        {specimen.submissions.length === 0 ? (
+        {sightings.length === 0 ? (
           <View style={styles.card}>
             <Text style={styles.cardTitle}>
-              No community sightings
+              No sightings
             </Text>
             <Text style={styles.helper}>
-              Community sightings will appear here when available.
+              Sightings will appear here when available.
             </Text>
           </View>
         ) : (
-          specimen.submissions.map((submission) => (
-            <CommunitySightingCard
-              key={submission.id}
-              submission={submission}
-            />
-          ))
-        )}
-
-        {/* Imported sightings */}
-        {specimen.externalSightings.length > 0 && (
-          <>
-            <Text
-              accessibilityRole="header"
-              style={styles.sectionTitle}
-            >
-              Imported sightings
-            </Text>
-
-            <Text style={styles.bodyText}>
-              Sightings imported from external sources for this specimen.
-            </Text>
-
-            {specimen.externalSightings.map((sighting) => (
-              <ExternalSightingCard
-                key={sighting.id}
-                sighting={sighting}
+          sightings.map((sighting) =>
+            sighting.kind === 'community' ? (
+              <CommunitySightingCard
+                key={`community-${sighting.submission.id}`}
+                submission={sighting.submission}
               />
-            ))}
-          </>
+            ) : (
+              <ExternalSightingCard
+                key={`imported-${sighting.sighting.id}`}
+                sighting={sighting.sighting}
+              />
+            ),
+          )
         )}
 
         {!embedded && (

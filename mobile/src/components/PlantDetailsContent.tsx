@@ -38,7 +38,8 @@ function formatObservedDate(value: string | null): string {
 }
 
 interface PlantSpecimenSummary {
-  specimenId: string;
+  key: string;
+  specimenId: string | null;
   submission: PlantSubmission;
   sightingCount: number;
 }
@@ -46,6 +47,10 @@ interface PlantSpecimenSummary {
 /**
  * Group a plant's gallery entries into the specimens (physical plants)
  * they belong to. Each specimen is represented by its newest sighting.
+ *
+ * When the backend does not attach a specimen ID to a submission (for
+ * example older records), fall back to the submission itself so the
+ * sighting is never dropped from the list.
  */
 function getPlantSpecimens(
   submissions: PlantSubmission[],
@@ -53,16 +58,19 @@ function getPlantSpecimens(
   const specimens = new Map<string, PlantSpecimenSummary>();
 
   for (const submission of submissions) {
-    if (!submission.specimenId) continue;
+    const key = submission.specimenId
+      ? `specimen:${submission.specimenId}`
+      : `submission:${submission.id}`;
 
-    const existing = specimens.get(submission.specimenId);
+    const existing = specimens.get(key);
 
     if (existing) {
       existing.sightingCount += 1;
       continue;
     }
 
-    specimens.set(submission.specimenId, {
+    specimens.set(key, {
+      key,
       specimenId: submission.specimenId,
       submission,
       sightingCount: 1,
@@ -74,10 +82,10 @@ function getPlantSpecimens(
 
 function SpecimenListItem({
   specimen,
-  onPress,
+  onShowOnMap,
 }: {
   specimen: PlantSpecimenSummary;
-  onPress: () => void;
+  onShowOnMap?: () => void;
 }) {
   const { submission } = specimen;
   const photoUrl = submission.thumbnailUrl ?? submission.photoUrl;
@@ -110,7 +118,7 @@ function SpecimenListItem({
 
         <View style={styles.sightingIdentity}>
           <Text style={styles.cardTitle}>
-            Specimen
+            {specimen.specimenId ? 'Specimen' : 'Sighting'}
           </Text>
 
           <View style={styles.metadataRow}>
@@ -139,13 +147,15 @@ function SpecimenListItem({
         </View>
       </View>
 
-      <BloomButton
-        label="Show on map"
-        accessibilityLabel="Show this specimen on the map"
-        variant="secondary"
-        width="100%"
-        onPress={onPress}
-      />
+      {onShowOnMap ? (
+        <BloomButton
+          label="Show on map"
+          accessibilityLabel="Show this specimen on the map"
+          variant="secondary"
+          width="100%"
+          onPress={onShowOnMap}
+        />
+      ) : null}
     </View>
   );
 }
@@ -260,13 +270,18 @@ export function PlantDetailsContent({
         candidate.submissionId === submission.id,
     );
 
+    if (!location) {
+      return;
+    }
+
     router.navigate({
       pathname: '/(tabs)/(map)',
       params: {
-        focusLatitude: String(location?.latitude ?? ''),
-        focusLongitude: String(location?.longitude ?? ''),
+        focusLatitude: String(location.latitude),
+        focusLongitude: String(location.longitude),
         focusPlantId: id,
-        focusSpecimenId: specimen.specimenId,
+        focusSpecimenId:
+          specimen.specimenId ?? undefined,
         focusRequest: nextFocusRequestId(),
       },
     });
@@ -837,13 +852,25 @@ export function PlantDetailsContent({
           </View>
         ) : (
           <>
-            {specimens.map((specimen) => (
-              <SpecimenListItem
-                key={specimen.specimenId}
-                specimen={specimen}
-                onPress={() => openSpecimenOnMap(specimen)}
-              />
-            ))}
+            {specimens.map((specimen) => {
+              const location = plant.locations?.find(
+                (candidate) =>
+                  candidate.submissionId ===
+                  specimen.submission.id,
+              );
+
+              return (
+                <SpecimenListItem
+                  key={specimen.key}
+                  specimen={specimen}
+                  onShowOnMap={
+                    location
+                      ? () => openSpecimenOnMap(specimen)
+                      : undefined
+                  }
+                />
+              );
+            })}
 
             {plant.hasMoreSubmissions && (
                 <Text style={styles.helper}>
