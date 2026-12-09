@@ -10,6 +10,7 @@ import {
   NotificationsUnavailableError,
   type AuthenticatedRequest,
 } from '@/api/notificationApi';
+import { AlertPreferencesCard } from '@/components/AlertPreferencesCard';
 import { BloomButton } from '@/components/BloomButton';
 import { BloomFilterChip } from '@/components/BloomFilterChip';
 import { BloomLogo } from '@/components/BloomLogo';
@@ -168,7 +169,10 @@ export default function AlertsScreen() {
           <Text style={styles.eyebrow}>LIVE POLLEN OUTLOOK</Text>
           <Text accessibilityRole="header" style={displayTypography.sectionHeading}>Pollen forecast unavailable</Text>
           <Text style={styles.body}>Bloom does not currently receive live pollen readings or forecasts.</Text>
-          <Text style={styles.helper}>Use the trusted Melbourne Pollen resource below for current conditions.</Text>
+          <Text style={styles.helper}>
+            Hay-fever alerts combine bloom predictions with each plant’s allergen level. They are not live
+            pollen measurements. Use the trusted Melbourne Pollen resource below for current conditions.
+          </Text>
         </View>
 
         <View style={styles.alerts}>
@@ -264,6 +268,13 @@ export default function AlertsScreen() {
           )}
         </View>
 
+        {status === 'authenticated' && (
+          <View style={styles.alerts}>
+            <Text accessibilityRole="header" style={displayTypography.sectionHeading}>Alert preferences</Text>
+            <AlertPreferencesCard />
+          </View>
+        )}
+
         <View style={styles.alerts}>
           <Text accessibilityRole="header" style={displayTypography.sectionHeading}>Notifications</Text>
           {status === 'loading' ? (
@@ -335,7 +346,8 @@ export default function AlertsScreen() {
                 ))
               )}
               <Text style={styles.disclaimer}>
-                Automatic notification generation and push delivery are not enabled yet.
+                Alerts are generated from your saved alert location and preferences. Push delivery is not
+                enabled yet.
               </Text>
             </>
           )}

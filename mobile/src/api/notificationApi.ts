@@ -1,6 +1,9 @@
 import { ApiRequestError } from './authApi';
 import { apiBaseUrl } from './apiClient';
 import type {
+  AlertPreferences,
+  AlertPreferencesDto,
+  AlertPreferencesPatch,
   BloomNotification,
   NotificationDevice,
   NotificationDeviceResponse,
@@ -30,6 +33,14 @@ export class NotificationsUnavailableError extends Error {
   }
 }
 
+/** Raised when the backend does not expose alert preferences yet. */
+export class AlertPreferencesUnavailableError extends Error {
+  constructor() {
+    super('Alert settings are not available right now.');
+    this.name = 'AlertPreferencesUnavailableError';
+  }
+}
+
 function isNotFound(error: unknown): boolean {
   return error instanceof ApiRequestError && error.status === 404;
 }
@@ -46,6 +57,17 @@ function toBloomNotification(notification: NotificationDto): BloomNotification {
     readAt: notification.read_at,
     dismissedAt: notification.dismissed_at,
     isRead: notification.is_read,
+  };
+}
+
+function toAlertPreferences(preferences: AlertPreferencesDto): AlertPreferences {
+  return {
+    lat: preferences.lat,
+    lng: preferences.lng,
+    radiusKm: preferences.radius_km,
+    bloomAlertsEnabled: preferences.bloom_alerts_enabled,
+    hayFeverAlertsEnabled: preferences.hay_fever_alerts_enabled,
+    updatedAt: preferences.updated_at,
   };
 }
 
@@ -112,6 +134,29 @@ export function createNotificationApi(request: AuthenticatedRequest) {
         { method: 'POST' },
       );
       return toBloomNotification(notification);
+    },
+
+    async getAlertPreferences(): Promise<AlertPreferences> {
+      try {
+        const preferences = await request<AlertPreferencesDto>('/alerts/preferences/');
+        return toAlertPreferences(preferences);
+      } catch (error) {
+        if (isNotFound(error)) throw new AlertPreferencesUnavailableError();
+        throw error;
+      }
+    },
+
+    async updateAlertPreferences(patch: AlertPreferencesPatch): Promise<AlertPreferences> {
+      try {
+        const preferences = await request<AlertPreferencesDto>('/alerts/preferences/', {
+          method: 'PATCH',
+          body: patch,
+        });
+        return toAlertPreferences(preferences);
+      } catch (error) {
+        if (isNotFound(error)) throw new AlertPreferencesUnavailableError();
+        throw error;
+      }
     },
   };
 }
