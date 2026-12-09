@@ -1,0 +1,390 @@
+import {
+  authRequestResponse,
+} from './authApi';
+import { apiBaseUrl } from './apiClient';
+import { isValidUuidV4 } from '../utils/submissionValidation';
+import type {
+  PhotoCredit,
+  PlantPhoto,
+  PlantSubmission,
+  Specimen,
+  SpecimenExternalSighting,
+} from '../types/plant';
+
+// ============================================================
+// Specimen API — CONTRACT.md 7.5
+// ============================================================
+
+export interface SpecimenApi {
+  getSpecimenById(id: string): Promise<Specimen | null>;
+}
+
+type BackendId = number | string;
+
+interface CreditRecord {
+  attribution: string;
+  license: string;
+  source: string;
+  source_url: string | null;
+}
+
+interface PhotoRecord {
+  id: BackendId;
+  photo_url?: string | null;
+  thumbnail_url?: string | null;
+  created_at?: string | null;
+}
+
+interface SubmissionRecord {
+  id: BackendId;
+  specimen_id?: BackendId;
+  observed_at?: string | null;
+  photos?: PhotoRecord[];
+  photo_url?: string | null;
+  thumbnail_url?: string | null;
+  bloom_start?: string | null;
+  bloom_end?: string | null;
+  contributor?: {
+    id: BackendId;
+    display_name: string | null;
+  } | null;
+  created_at?: string | null;
+}
+
+interface ExternalSightingRecord {
+  id: BackendId;
+  lat: number;
+  lng: number;
+  observed_at?: string | null;
+  bloom_start?: string | null;
+  bloom_end?: string | null;
+  photo_url?: string | null;
+  thumbnail_url?: string | null;
+  photo_credit?: CreditRecord | null;
+}
+
+interface PaginatedResponse<T> {
+  next?: string | null;
+  previous?: string | null;
+  results: T[];
+}
+
+interface SpecimenRecord {
+  id: BackendId;
+  lat: number;
+  lng: number;
+  plant: {
+    id: BackendId;
+    common_name: string;
+    scientific_name?: string | null;
+    growth_habit?: string | null;
+    status?: string | null;
+  };
+  data_source?: string | null;
+  bloom_start?: string | null;
+  bloom_end?: string | null;
+  bloom_status?: string | null;
+  last_observed_at?: string | null;
+  submission_count?: number | null;
+  external_count?: number | null;
+  photo_url?: string | null;
+  thumbnail_url?: string | null;
+  photo_credit?: CreditRecord | null;
+  submissions?:
+    | SubmissionRecord[]
+    | PaginatedResponse<SubmissionRecord>;
+  external_sightings?: ExternalSightingRecord[];
+}
+
+// ============================================================
+// Helpers
+// ============================================================
+
+function safePhotoUrl(
+  value: string | null | undefined,
+): string | null {
+  if (typeof value !== 'string' || !value) {
+    return null;
+  }
+
+  try {
+    const url = new URL(value);
+
+    if (
+      url.protocol !== 'https:' &&
+      url.protocol !== 'http:'
+    ) {
+      return null;
+    }
+
+    if (url.username || url.password) {
+      return null;
+    }
+
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
+function toCredit(
+  record: CreditRecord | null | undefined,
+): PhotoCredit | null {
+  if (
+    !record ||
+    typeof record.source !== 'string' ||
+    !record.source.trim()
+  ) {
+    return null;
+  }
+
+  return {
+    attribution:
+      typeof record.attribution === 'string'
+        ? record.attribution.trim()
+        : '',
+    license:
+      typeof record.license === 'string'
+        ? record.license.trim()
+        : '',
+    source: record.source,
+    sourceUrl: safePhotoUrl(record.source_url),
+  };
+}
+
+function toPhotos(record: SubmissionRecord): PlantPhoto[] {
+  if (Array.isArray(record.photos)) {
+    const photos = record.photos.flatMap(
+      (photo): PlantPhoto[] => {
+        if (!photo) return [];
+
+        const photoUrl = safePhotoUrl(photo.photo_url);
+        const thumbnailUrl = safePhotoUrl(photo.thumbnail_url);
+
+        if (!photoUrl && !thumbnailUrl) return [];
+
+        return [{
+          id:
+            photo.id == null
+              ? `legacy-${record.id}`
+              : String(photo.id),
+          photoUrl,
+          thumbnailUrl,
+          credit: null,
+          createdAt:
+            typeof photo.created_at === 'string'
+              ? photo.created_at
+              : null,
+        }];
+      },
+    );
+
+    if (photos.length > 0) return photos;
+  }
+
+  const photoUrl = safePhotoUrl(record.photo_url);
+  const thumbnailUrl = safePhotoUrl(record.thumbnail_url);
+
+  return photoUrl || thumbnailUrl
+    ? [{
+        id: `legacy-${record.id}`,
+        photoUrl,
+        thumbnailUrl,
+        credit: null,
+        createdAt: record.created_at ?? null,
+      }]
+    : [];
+}
+
+function toSubmission(
+  record: SubmissionRecord,
+): PlantSubmission {
+  return {
+    id: String(record.id),
+    specimenId:
+      record.specimen_id != null
+        ? String(record.specimen_id)
+        : null,
+    photos: toPhotos(record),
+    contributorId:
+      record.contributor?.id != null
+        ? String(record.contributor.id)
+        : undefined,
+    contributorName:
+      record.contributor?.display_name?.trim() ||
+      'Contributor name unavailable',
+    submittedAt: record.created_at ?? null,
+    observedAt: record.observed_at ?? null,
+    photoUrl: safePhotoUrl(record.photo_url),
+    thumbnailUrl: safePhotoUrl(record.thumbnail_url),
+    bloomStart: record.bloom_start ?? null,
+    bloomEnd: record.bloom_end ?? null,
+  };
+}
+
+function toExternalSighting(
+  record: ExternalSightingRecord,
+): SpecimenExternalSighting | null {
+  if (
+    !record ||
+    !Number.isFinite(record.lat) ||
+    !Number.isFinite(record.lng) ||
+    Math.abs(record.lat) > 90 ||
+    Math.abs(record.lng) > 180
+  ) {
+    return null;
+  }
+
+  return {
+    id: String(record.id),
+    latitude: record.lat,
+    longitude: record.lng,
+    observedAt: record.observed_at ?? null,
+    bloomStart: record.bloom_start ?? null,
+    bloomEnd: record.bloom_end ?? null,
+    photoUrl: safePhotoUrl(record.photo_url),
+    thumbnailUrl: safePhotoUrl(record.thumbnail_url),
+    photoCredit: toCredit(record.photo_credit),
+  };
+}
+
+function getSubmissionRecords(
+  record: SpecimenRecord,
+): SubmissionRecord[] {
+  const submissions = record.submissions;
+
+  if (!submissions) return [];
+
+  if (Array.isArray(submissions)) {
+    return submissions;
+  }
+
+  return Array.isArray(submissions.results)
+    ? submissions.results
+    : [];
+}
+
+function toCount(
+  value: number | null | undefined,
+): number {
+  return typeof value === 'number' &&
+    Number.isSafeInteger(value) &&
+    value >= 0
+    ? value
+    : 0;
+}
+
+function isSpecimenRecord(
+  value: unknown,
+): value is SpecimenRecord {
+  if (
+    typeof value !== 'object' ||
+    value === null
+  ) {
+    return false;
+  }
+
+  const record = value as Partial<SpecimenRecord>;
+
+  return (
+    isValidUuidV4(record.id) &&
+    typeof record.lat === 'number' &&
+    Number.isFinite(record.lat) &&
+    record.lat >= -90 &&
+    record.lat <= 90 &&
+    typeof record.lng === 'number' &&
+    Number.isFinite(record.lng) &&
+    record.lng >= -180 &&
+    record.lng <= 180 &&
+    typeof record.plant === 'object' &&
+    record.plant !== null &&
+    isValidUuidV4(record.plant.id) &&
+    typeof record.plant.common_name === 'string' &&
+    record.plant.common_name.trim() !== ''
+  );
+}
+
+function toSpecimen(record: SpecimenRecord): Specimen {
+  return {
+    id: String(record.id),
+    latitude: record.lat,
+    longitude: record.lng,
+    plant: {
+      id: String(record.plant.id),
+      commonName: record.plant.common_name,
+      scientificName: record.plant.scientific_name ?? null,
+      growthHabit: record.plant.growth_habit ?? null,
+      status: record.plant.status ?? 'approved',
+    },
+    dataSource: record.data_source ?? 'community',
+    bloomStart: record.bloom_start ?? null,
+    bloomEnd: record.bloom_end ?? null,
+    bloomStatus: record.bloom_status ?? '',
+    lastObservedAt: record.last_observed_at ?? null,
+    submissionCount: toCount(record.submission_count),
+    externalCount: toCount(record.external_count),
+    photoUrl: safePhotoUrl(record.photo_url),
+    thumbnailUrl: safePhotoUrl(record.thumbnail_url),
+    photoCredit: toCredit(record.photo_credit),
+    submissions: getSubmissionRecords(record).map(toSubmission),
+    externalSightings: Array.isArray(record.external_sightings)
+      ? record.external_sightings
+          .map(toExternalSighting)
+          .filter(
+            (sighting): sighting is SpecimenExternalSighting =>
+              sighting !== null,
+          )
+      : [],
+  };
+}
+
+// ============================================================
+// Public specimen API
+// ============================================================
+
+export const specimenApi: SpecimenApi = {
+  async getSpecimenById(id) {
+    const path =
+      `/specimens/${encodeURIComponent(id)}/`;
+
+    const fetchAnonymous = () =>
+      fetch(
+        `${apiBaseUrl}${path}`,
+        { headers: { Accept: 'application/json' } },
+      );
+
+    let response: Response;
+
+    try {
+      response = await authRequestResponse(path);
+
+      if (response.status === 401) {
+        response = await fetchAnonymous();
+      }
+    } catch {
+      // Specimen details are public. If the stored bearer token cannot
+      // be refreshed, retry anonymously instead of failing the screen.
+      response = await fetchAnonymous();
+    }
+
+    if (response.status === 404) {
+      return null;
+    }
+
+    if (!response.ok) {
+      throw new Error(
+        `Specimen API request failed (${response.status})`,
+      );
+    }
+
+    const body: unknown = await response.json();
+
+    if (!isSpecimenRecord(body)) {
+      throw new Error(
+        'Unexpected specimen response format.',
+      );
+    }
+
+    return toSpecimen(body);
+  },
+};

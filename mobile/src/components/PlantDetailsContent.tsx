@@ -10,7 +10,6 @@ import { BloomScreen } from '@/components/BloomScreen';
 import { PlantPhotoGallery } from '@/components/PlantPhotoGallery';
 import { PlantLocationMap } from '@/components/PlantLocationMap';
 import { PhotoCredit } from '@/components/PhotoCredit';
-import { ReportSubmissionDialog } from '@/components/ReportSubmissionDialog';
 import { SuggestPlantEditDialog } from '@/components/SuggestPlantEditDialog';
 import { ControlSize, Radii, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
@@ -18,44 +17,81 @@ import { colors } from '@/theme/colors';
 import { displayTypography } from '@/theme/typography';
 import type { Plant, PlantSightingLocation, PlantSubmission } from '@/types/plant';
 import { calendarMonths } from '@/utils/calendar';
-import { formatMapDate } from '@/utils/mapPresentation';
 
-function formatSubmissionDate(value: string | null): string {
+let focusRequestSequence = 0;
+
+function nextFocusRequestId(): string {
+  focusRequestSequence += 1;
+  return `focus-${focusRequestSequence}`;
+}
+
+function formatObservedDate(value: string | null): string {
   if (!value) return 'Date unavailable';
   const date = new Date(value);
-  return Number.isFinite(date.getTime()) ? date.toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Date unavailable';
+  return Number.isFinite(date.getTime())
+    ? date.toLocaleDateString('en-AU', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      })
+    : 'Date unavailable';
 }
 
-function formatFloweringPeriod(start: string | null, end: string | null): string {
-  return `${formatMapDate(start)} – ${formatMapDate(end)}`;
-}
-
-interface CommunitySightingCardProps {
+interface PlantSpecimenSummary {
+  specimenId: string;
   submission: PlantSubmission;
+  sightingCount: number;
 }
 
-function CommunitySightingCard({
-  submission,
-}: CommunitySightingCardProps) {
-  const photoUrl =
-    submission.thumbnailUrl ??
-    submission.photoUrl;
+/**
+ * Group a plant's gallery entries into the specimens (physical plants)
+ * they belong to. Each specimen is represented by its newest sighting.
+ */
+function getPlantSpecimens(
+  submissions: PlantSubmission[],
+): PlantSpecimenSummary[] {
+  const specimens = new Map<string, PlantSpecimenSummary>();
 
-  const [imageFailed, setImageFailed] =
-    useState(false);
+  for (const submission of submissions) {
+    if (!submission.specimenId) continue;
+
+    const existing = specimens.get(submission.specimenId);
+
+    if (existing) {
+      existing.sightingCount += 1;
+      continue;
+    }
+
+    specimens.set(submission.specimenId, {
+      specimenId: submission.specimenId,
+      submission,
+      sightingCount: 1,
+    });
+  }
+
+  return Array.from(specimens.values());
+}
+
+function SpecimenListItem({
+  specimen,
+  onPress,
+}: {
+  specimen: PlantSpecimenSummary;
+  onPress: () => void;
+}) {
+  const { submission } = specimen;
+  const photoUrl = submission.thumbnailUrl ?? submission.photoUrl;
+  const [imageFailed, setImageFailed] = useState(false);
 
   return (
     <View style={styles.card}>
-
-      {/* Photograph and contributor information */}
-
       <View style={styles.sightingRow}>
         {photoUrl && !imageFailed ? (
           <Image
             source={{ uri: photoUrl }}
             style={styles.sightingPhoto}
             resizeMode="cover"
-            accessibilityLabel="Community plant photograph"
+            accessibilityLabel="Specimen photograph"
             onError={() => setImageFailed(true)}
           />
         ) : (
@@ -74,21 +110,8 @@ function CommunitySightingCard({
 
         <View style={styles.sightingIdentity}>
           <Text style={styles.cardTitle}>
-            {submission.photoCredit ? 'Imported sighting' : 'Community sighting'}
+            Specimen
           </Text>
-
-          <View style={styles.metadataRow}>
-            <MaterialCommunityIcons
-              name="account-outline"
-              size={20}
-              color={colors.leafGreen}
-              accessible={false}
-            />
-
-            <Text style={styles.metadataText}>
-              {submission.photoCredit?.source === 'inaturalist' ? 'iNaturalist observation' : submission.contributorName}
-            </Text>
-          </View>
 
           <View style={styles.metadataRow}>
             <MaterialCommunityIcons
@@ -97,36 +120,32 @@ function CommunitySightingCard({
               color={colors.leafGreen}
               accessible={false}
             />
-
             <Text style={styles.metadataText}>
-              Submitted:{' '}
-              {formatSubmissionDate(
-                submission.submittedAt,
+              Last observed:{' '}
+              {formatObservedDate(
+                submission.observedAt ??
+                  submission.submittedAt,
               )}
             </Text>
           </View>
+
+          <Text style={styles.helper}>
+            {specimen.sightingCount}{' '}
+            {specimen.sightingCount === 1
+              ? 'sighting'
+              : 'sightings'}{' '}
+            at this location
+          </Text>
         </View>
       </View>
 
-
-      <PhotoCredit credit={submission.photoCredit} />
-
-      {/* Recorded flowering period */}
-
-      <View style={styles.sightingFooter}>
-        <Text style={styles.cardEyebrow}>
-          RECORDED FLOWERING PERIOD
-        </Text>
-
-        <Text style={styles.bodyText}>
-          {formatFloweringPeriod(
-            submission.bloomStart,
-            submission.bloomEnd,
-          )}
-        </Text>
-      </View>
-
-      <ReportSubmissionDialog submissionId={submission.id} />
+      <BloomButton
+        label="Show on map"
+        accessibilityLabel="Show this specimen on the map"
+        variant="secondary"
+        width="100%"
+        onPress={onPress}
+      />
     </View>
   );
 }
@@ -228,8 +247,27 @@ export function PlantDetailsContent({
         focusLatitude: String(location.latitude),
         focusLongitude: String(location.longitude),
         focusPlantId: id,
-        focusSubmissionId: location.submissionId,
-        focusRequest: String(Date.now()),
+        focusSpecimenId: location.specimenId,
+        focusRequest: nextFocusRequestId(),
+      },
+    });
+  }
+
+  function openSpecimenOnMap(specimen: PlantSpecimenSummary) {
+    const { submission } = specimen;
+    const location = plant?.locations?.find(
+      (candidate) =>
+        candidate.submissionId === submission.id,
+    );
+
+    router.navigate({
+      pathname: '/(tabs)/(map)',
+      params: {
+        focusLatitude: String(location?.latitude ?? ''),
+        focusLongitude: String(location?.longitude ?? ''),
+        focusPlantId: id,
+        focusSpecimenId: specimen.specimenId,
+        focusRequest: nextFocusRequestId(),
       },
     });
   }
@@ -345,6 +383,9 @@ export function PlantDetailsContent({
 
   const submissions =
     plant.submissions ?? [];
+
+  const specimens =
+    getPlantSpecimens(submissions);
 
   const showHeroPhoto =
     plant.hasRealPhoto === true &&
@@ -758,7 +799,7 @@ export function PlantDetailsContent({
         </Text>
 
         {/* ====================================================
-            Section 7: Community sightings
+            Section 7: Specimens
             ==================================================== */}
 
         <Text
@@ -769,7 +810,7 @@ export function PlantDetailsContent({
         </Text>
 
         <Text style={styles.bodyText}>
-          Explore photographs and flowering records from Bloom contributors and imported observations.
+          Each physical plant is a specimen. Select one to open its map marker and see every photograph and flowering record at that location.
         </Text>
 
         {plant.submissions === undefined ? (
@@ -783,7 +824,7 @@ export function PlantDetailsContent({
               could not be displayed.
             </Text>
           </View>
-        ) : submissions.length === 0 ? (
+        ) : specimens.length === 0 ? (
           <View style={styles.card}>
             <Text style={styles.cardTitle}>
               No sightings to display
@@ -796,10 +837,11 @@ export function PlantDetailsContent({
           </View>
         ) : (
           <>
-            {submissions.map((submission) => (
-              <CommunitySightingCard
-                key={submission.id}
-                submission={submission}
+            {specimens.map((specimen) => (
+              <SpecimenListItem
+                key={specimen.specimenId}
+                specimen={specimen}
+                onPress={() => openSpecimenOnMap(specimen)}
               />
             ))}
 

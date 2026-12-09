@@ -98,9 +98,11 @@ interface PhotoRecord {
 }
 
 interface SubmissionRecord {
-  photo_credit?: CreditRecord | null;
   photos?: PhotoRecord[];
   id: BackendId;
+
+  specimen_id?: BackendId;
+  observed_at?: string | null;
 
   photo_url?: string | null;
   thumbnail_url?: string | null;
@@ -444,8 +446,6 @@ function isSeedPhoto(value: string | null | undefined): boolean {
 }
 
 function toPhotos(record: SubmissionRecord): PlantPhoto[] {
-  const credit = toCredit(record.photo_credit);
-  const primaryUrl = safePhotoUrl(record.photo_url);
   if (Array.isArray(record.photos)) {
     const photos = record.photos.flatMap((photo): PlantPhoto[] => {
       if (!photo) return [];
@@ -453,23 +453,32 @@ function toPhotos(record: SubmissionRecord): PlantPhoto[] {
       const thumbnailUrl = safePhotoUrl(photo.thumbnail_url);
       if ((!photoUrl && !thumbnailUrl) || isSeedPhoto(photoUrl ?? thumbnailUrl)) return [];
       return [{ id: photo.id == null ? `legacy-${record.id}` : String(photo.id), photoUrl, thumbnailUrl,
-        credit: photoUrl && photoUrl === primaryUrl ? credit : null,
+        credit: null,
         createdAt: typeof photo.created_at === 'string' ? photo.created_at : null }];
     });
     if (photos.length > 0) return photos;
   }
   const photoUrl = safePhotoUrl(record.photo_url);
   const thumbnailUrl = safePhotoUrl(record.thumbnail_url);
-  return (photoUrl || thumbnailUrl) && !isSeedPhoto(photoUrl ?? thumbnailUrl) ? [{ id: `legacy-${record.id}`, photoUrl, thumbnailUrl, credit, createdAt: record.created_at ?? null }] : [];
+  return (photoUrl || thumbnailUrl) && !isSeedPhoto(photoUrl ?? thumbnailUrl) ? [{ id: `legacy-${record.id}`, photoUrl, thumbnailUrl, credit: null, createdAt: record.created_at ?? null }] : [];
 }
 
-function toLocations(details?: PlantDetailRecord): PlantSightingLocation[] | undefined {
+function toLocations(
+  details: PlantDetailRecord | undefined,
+  specimensBySubmission: Map<string, string>,
+): PlantSightingLocation[] | undefined {
   if (!Array.isArray(details?.locations)) return undefined;
   return details.locations.flatMap((location): PlantSightingLocation[] => {
     if (!location || (typeof location.submission_id !== 'string' && typeof location.submission_id !== 'number') ||
       !Number.isFinite(location.lat) || !Number.isFinite(location.lng) ||
       Math.abs(location.lat) > 90 || Math.abs(location.lng) > 180) return [];
-    return [{ submissionId: String(location.submission_id), latitude: location.lat, longitude: location.lng }];
+    const submissionId = String(location.submission_id);
+    return [{
+      submissionId,
+      specimenId: specimensBySubmission.get(submissionId),
+      latitude: location.lat,
+      longitude: location.lng,
+    }];
   });
 }
 
@@ -478,8 +487,11 @@ function toSubmission(
 ): PlantSubmission {
   return {
     id: String(record.id),
+    specimenId:
+      record.specimen_id != null
+        ? String(record.specimen_id)
+        : null,
     photos: toPhotos(record),
-    photoCredit: toCredit(record.photo_credit),
     contributorId: record.contributor?.id != null ? String(record.contributor.id) : undefined,
 
     contributorName:
@@ -488,6 +500,9 @@ function toSubmission(
 
     submittedAt:
       record.created_at ?? null,
+
+    observedAt:
+      record.observed_at ?? null,
 
     photoUrl:
       safePhotoUrl(record.photo_url),
@@ -566,9 +581,18 @@ function toPlant(
   const submissions =
     getSubmissionRecords(details)
       .map(toSubmission);
+  const specimensBySubmission = new Map<string, string>();
+  for (const submission of submissions) {
+    if (submission.specimenId) {
+      specimensBySubmission.set(
+        submission.id,
+        submission.specimenId,
+      );
+    }
+  }
   const visibleSubmissions = submissions.filter(submission =>
     !isSeedPhoto(submission.photoUrl ?? submission.thumbnailUrl) || Boolean(submission.photos?.length));
-  const visibleLocations = toLocations(details)?.filter(location =>
+  const visibleLocations = toLocations(details, specimensBySubmission)?.filter(location =>
     !submissions.some(submission => submission.id === location.submissionId &&
       !visibleSubmissions.includes(submission)));
 

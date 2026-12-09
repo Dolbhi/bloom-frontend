@@ -68,9 +68,28 @@ function isMapPin(
     typeof pin.plant.common_name === 'string' &&
     pin.plant.common_name.trim() !== '' &&
 
+    (
+      pin.plant.growth_habit === null ||
+      typeof pin.plant.growth_habit === 'string'
+    ) &&
+
+    typeof pin.data_source === 'string' &&
     typeof pin.bloom_start === 'string' &&
     typeof pin.bloom_end === 'string' &&
     typeof pin.bloom_status === 'string' &&
+
+    (
+      pin.last_observed_at === null ||
+      typeof pin.last_observed_at === 'string'
+    ) &&
+
+    typeof pin.submission_count === 'number' &&
+    Number.isSafeInteger(pin.submission_count) &&
+    pin.submission_count >= 0 &&
+
+    typeof pin.external_count === 'number' &&
+    Number.isSafeInteger(pin.external_count) &&
+    pin.external_count >= 0 &&
 
     (
       pin.thumbnail_url === null ||

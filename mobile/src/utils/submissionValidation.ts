@@ -2,6 +2,7 @@
 import {
   DESCRIPTION_MAX,
   MAX_UPLOAD_BYTES,
+  OBSERVED_AT_FUTURE_LEEWAY_MINUTES,
   PLANT_NAME_MIN,
   PLANT_NAME_MAX,
 } from '../../../shared/constants';
@@ -25,9 +26,11 @@ export type SubmissionValidationField =
   | 'size_bytes'
   | 'plant_id'
   | 'new_plant_name'
+  | 'specimen_id'
   | 'photo_key'
   | 'lat'
   | 'lng'
+  | 'observed_at'
   | 'bloom_start'
   | 'bloom_end'
   | 'description';
@@ -53,8 +56,12 @@ const UUID_V4_PATTERN =
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
+const TIMESTAMP_PATTERN =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
+
 const MAX_BLOOM_WINDOW_DAYS = 366;
 const MILLISECONDS_PER_DAY = 86_400_000;
+const MILLISECONDS_PER_MINUTE = 60_000;
 
 function result(
   errors: SubmissionValidationIssue[],
@@ -157,14 +164,34 @@ export function validateSubmissionCreateRequest(
   const hasPlantId = request.plant_id !== undefined;
   const hasNewPlantName =
     request.new_plant_name !== undefined;
+  const hasSpecimenId = request.specimen_id !== undefined;
 
-  // Exactly one plant identification method.
-  if (hasPlantId === hasNewPlantName) {
+  // Exactly one plant identification method. A specimen may also name
+  // its plant explicitly, but a typed name may not be combined with
+  // either an existing plant or a specimen (CONTRACT.md 4.3).
+  if (hasNewPlantName && (hasPlantId || hasSpecimenId)) {
     errors.push({
       field: 'plant_id',
       message:
         'Select an existing plant or enter a new plant name.',
     });
+  } else if (hasSpecimenId) {
+    if (!isValidUuidV4(request.specimen_id)) {
+      errors.push({
+        field: 'specimen_id',
+        message: 'Select a valid specimen.',
+      });
+    }
+
+    if (
+      hasPlantId &&
+      !isValidUuidV4(request.plant_id)
+    ) {
+      errors.push({
+        field: 'plant_id',
+        message: 'Select a valid existing plant.',
+      });
+    }
   } else if (hasPlantId) {
     if (!isValidUuidV4(request.plant_id)) {
       errors.push({
@@ -172,7 +199,7 @@ export function validateSubmissionCreateRequest(
         message: 'Select a valid existing plant.',
       });
     }
-  } else {
+  } else if (hasNewPlantName) {
     const name =
       typeof request.new_plant_name === 'string'
         ? request.new_plant_name.trim()
@@ -191,6 +218,12 @@ export function validateSubmissionCreateRequest(
           `${PLANT_NAME_MIN} and ${PLANT_NAME_MAX} characters.`,
       });
     }
+  } else {
+    errors.push({
+      field: 'plant_id',
+      message:
+        'Select an existing plant or enter a new plant name.',
+    });
   }
 
   // Uploaded photograph reference.
@@ -204,27 +237,71 @@ export function validateSubmissionCreateRequest(
     });
   }
 
-  // Geographic coordinates.
-  if (
-    !Number.isFinite(request.lat) ||
-    request.lat < -90 ||
-    request.lat > 90
-  ) {
-    errors.push({
-      field: 'lat',
-      message: 'Select a valid latitude.',
-    });
+  // Geographic coordinates. They are required unless a specimen is
+  // selected, in which case they are optional but must form a pair.
+  const hasLat = request.lat !== undefined;
+  const hasLng = request.lng !== undefined;
+
+  if (!hasSpecimenId || hasLat || hasLng) {
+    if (hasLat !== hasLng) {
+      errors.push({
+        field: hasLat ? 'lng' : 'lat',
+        message: 'Provide both coordinates or neither.',
+      });
+    }
+
+    if (
+      !Number.isFinite(request.lat) ||
+      request.lat === undefined ||
+      request.lat < -90 ||
+      request.lat > 90
+    ) {
+      errors.push({
+        field: 'lat',
+        message: 'Select a valid latitude.',
+      });
+    }
+
+    if (
+      !Number.isFinite(request.lng) ||
+      request.lng === undefined ||
+      request.lng < -180 ||
+      request.lng > 180
+    ) {
+      errors.push({
+        field: 'lng',
+        message: 'Select a valid longitude.',
+      });
+    }
   }
 
-  if (
-    !Number.isFinite(request.lng) ||
-    request.lng < -180 ||
-    request.lng > 180
-  ) {
-    errors.push({
-      field: 'lng',
-      message: 'Select a valid longitude.',
-    });
+  // Optional observation timestamp.
+  if (request.observed_at !== undefined) {
+    if (
+      typeof request.observed_at !== 'string' ||
+      !TIMESTAMP_PATTERN.test(request.observed_at)
+    ) {
+      errors.push({
+        field: 'observed_at',
+        message: 'Enter a valid observation time.',
+      });
+    } else {
+      const observedAt = Date.parse(request.observed_at);
+
+      if (
+        !Number.isFinite(observedAt) ||
+        observedAt >
+          Date.now() +
+            OBSERVED_AT_FUTURE_LEEWAY_MINUTES *
+              MILLISECONDS_PER_MINUTE
+      ) {
+        errors.push({
+          field: 'observed_at',
+          message:
+            'The observation time cannot be in the future.',
+        });
+      }
+    }
   }
 
   // Flowering date validation.
