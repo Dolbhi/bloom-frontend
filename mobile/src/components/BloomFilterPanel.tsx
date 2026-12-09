@@ -26,6 +26,7 @@ export type BloomFilterPanelProps = {
   onClear?: () => void;
   onApply?: () => void;
   disabled?: boolean;
+  botanicalOnly?: boolean;
 };
 
 function toggle<T>(values: readonly T[], item: T): T[] {
@@ -63,6 +64,7 @@ export function BloomFilterPanel({
   onClear,
   onApply,
   disabled = false,
+  botanicalOnly = false,
 }: BloomFilterPanelProps) {
   const canClear = hasActiveBloomFilters(value);
 
@@ -97,7 +99,7 @@ export function BloomFilterPanel({
         ))}
       </FilterSection>
 
-      <FilterSection title="Bloom status" hint="Select any">
+      {!botanicalOnly && <FilterSection title="Bloom status" hint="Select any">
         <BloomFilterChip
           label="Any status"
           selected={value.bloomStatuses.length === 0}
@@ -115,7 +117,8 @@ export function BloomFilterPanel({
         ))}
       </FilterSection>
 
-      <FilterSection title="Season by month" hint="Select one or more months">
+      }
+      <FilterSection title="Typical flowering months" hint="Select one or more months">
         <BloomFilterChip
           label="All year"
           selected={value.months.length === 0}
@@ -134,6 +137,7 @@ export function BloomFilterPanel({
         ))}
       </FilterSection>
 
+      {!botanicalOnly && <>
       <FilterSection title="Distance" hint="Maximum distance">
         <BloomFilterChip
           label="Any distance"
@@ -171,6 +175,8 @@ export function BloomFilterPanel({
         ))}
       </FilterSection>
 
+      </>}
+      {botanicalOnly && <Text style={styles.sectionHint}>Bloom status, distance and allergy risk filters are not yet available for this catalogue.</Text>}
       {(onClear || onApply) && (
         <View style={styles.footer}>
           {onClear && (

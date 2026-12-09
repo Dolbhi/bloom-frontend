@@ -10,6 +10,7 @@ import type {
 
 export interface PhotoTransferConfig {
   allowDevelopmentHttp?: boolean;
+  allowedOrigins?: string[];
 }
 
 
@@ -34,12 +35,22 @@ export function createPhotoTransfer(
       ) {
         throw new Error('An authorised HTTPS upload destination is required.');
       }
+      if (
+        destination.username ||
+        destination.password ||
+        destination.hash ||
+        (config.allowedOrigins && !config.allowedOrigins.includes(destination.origin))
+      ) {
+        throw new Error('Photograph upload destination is not authorised.');
+      }
       const source = await fetch(photo.uri);
       const body = await source.blob();
       const response = await fetch(authorisation.upload_url, {
         method: 'PUT',
         headers: authorisation.headers,
         body,
+        credentials: 'omit',
+        redirect: 'error',
       });
       if (!response.ok) {
         throw new Error(`Photograph upload failed (${response.status}).`);

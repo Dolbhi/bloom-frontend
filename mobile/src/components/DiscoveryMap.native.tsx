@@ -15,14 +15,13 @@ import { BloomSearchField } from './BloomSearchField';
 import { MapBottomSheet } from './MapBottomSheet';
 import { PlantNameSuggestions } from './PlantNameSuggestions';
 import { PlantTile } from './PlantTile';
-import { PlantDetailsContent } from './PlantDetailsContent';
+import { SpecimenDetailsContent } from './SpecimenDetailsContent';
 
 import { Radii, Spacing } from '../constants/theme';
 import { usePlantNameSuggestions } from '../hooks/usePlantNameSuggestions';
 import { usePlantSearch } from '../hooks/usePlantSearch';
 import { colors } from '../theme/colors';
 import type { PlantNameSuggestion } from '../services/plantNameCache';
-import type { PlantSightingLocation } from '../types/plant';
 import {
   bloomStatusMatchesFilters,
   emptyBloomFilters,
@@ -63,7 +62,7 @@ function getLocationName(address: LocationGeocodedAddress | undefined, fallback:
 }
 
 function findFocusedPin(pins: MapPin[], target: MapFocusTarget) {
-  return pins.find((pin) => pin.id === target.submissionId) ?? pins.find((pin) =>
+  return pins.find((pin) => pin.id === target.specimenId) ?? pins.find((pin) =>
     (!target.plantId || pin.plant.id === target.plantId) &&
     Math.abs(pin.lat - target.latitude) <= 0.00005 &&
     Math.abs(pin.lng - target.longitude) <= 0.00005,
@@ -392,38 +391,6 @@ export function DiscoveryMap({
     setSheetExpanded(true);
   }
 
-  function focusMapOnSighting(location: PlantSightingLocation, plantId: string) {
-    Keyboard.dismiss();
-    const target: MapFocusTarget = {
-      latitude: location.latitude,
-      longitude: location.longitude,
-      plantId,
-      submissionId: location.submissionId,
-      requestId: `preview-${Date.now()}`,
-    };
-    pendingMapFocus.current = target;
-    cancelSearchBlur();
-    setQuery('');
-    queryRef.current = '';
-    setSearchMethod('plants');
-    setPlantSuggestionsOpen(false);
-    setSelectedPinId(null);
-    setOverlappingIds([]);
-    setLocationCandidates([]);
-    setLocationMessage(null);
-    setSheetExpanded(false);
-    mapRef.current?.animateToRegion(regionForMapFocus(target), 400);
-
-    if (mapStatus === 'success') {
-      const pin = findFocusedPin(pins, target);
-      if (pin) {
-        pendingMapFocus.current = null;
-        setSelectedPinId(pin.id);
-        setSheetExpanded(true);
-      }
-    }
-  }
-
   function openCluster(cluster: SightingCluster) {
     setSelectedPinId(null);
     const latitudes = cluster.pins.map((pin) => pin.lat);
@@ -745,11 +712,11 @@ export function DiscoveryMap({
         onExpandedChange={setSheetExpanded}
       >
         {selectedPin ? (
-          <PlantDetailsContent
+          <SpecimenDetailsContent
             key={selectedPin.id}
-            id={selectedPin.plant.id}
+            specimenId={selectedPin.id}
             embedded
-            onLocationPress={(location) => focusMapOnSighting(location, selectedPin.plant.id)}
+            onOpenPlant={onOpenPlant}
             onClose={() => {
               setSelectedPinId(null);
               setSheetExpanded(hasActiveSearch);

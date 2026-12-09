@@ -15,6 +15,7 @@ export interface MapRegion {
   longitudeDelta: number;
 }
 
+// CONTRACT.md 7.2: one pin per specimen (physical plant).
 export interface MapPin {
   id: string;
   lat: number;
@@ -23,11 +24,16 @@ export interface MapPin {
   plant: {
     id: string;
     common_name: string;
+    growth_habit: string | null;
   };
 
+  data_source: string;
   bloom_start: string;
   bloom_end: string;
   bloom_status: string;
+  last_observed_at: string | null;
+  submission_count: number;
+  external_count: number;
   thumbnail_url: string | null;
 }
 
@@ -35,7 +41,7 @@ export interface MapFocusTarget {
   latitude: number;
   longitude: number;
   plantId?: string;
-  submissionId?: string;
+  specimenId?: string;
   requestId: string;
 }
 
@@ -68,7 +74,7 @@ export interface DiscoveryMapProps {
   truncated: boolean;
   onRetryMap: () => void;
   onRegionChange: (region: MapRegion) => void;
-  onOpenPlant: (plantId: string) => void;
+  onOpenPlant: (plantId: string, specimenId?: string) => void;
   focusTarget?: MapFocusTarget;
 }
 

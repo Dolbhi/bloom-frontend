@@ -55,11 +55,15 @@ export interface SubmissionPlantSearchResult {
 
 /**
  * Fields required for either submission creation path.
+ *
+ * CONTRACT.md 4.3: `lat`/`lng` are required unless `specimen_id`
+ * is supplied, in which case they default to the specimen's anchor.
  */
 export interface SubmissionCreateFields {
   photo_key: string;
-  lat: number;
-  lng: number;
+  lat?: number;
+  lng?: number;
+  observed_at?: string;
   bloom_start: string;
   bloom_end: string;
   description?: string;
@@ -71,6 +75,7 @@ export interface SubmissionCreateFields {
 export type ExistingPlantSubmissionRequest =
   SubmissionCreateFields & {
     plant_id: SubmissionPlantId;
+    specimen_id?: string;
     new_plant_name?: never;
   };
 
@@ -81,6 +86,20 @@ export type NewPlantSubmissionRequest =
   SubmissionCreateFields & {
     new_plant_name: string;
     plant_id?: never;
+    specimen_id?: never;
+  };
+
+/**
+ * A sighting of a specimen the user tapped on the map.
+ *
+ * The plant is derived from the specimen; an optional `plant_id`
+ * must match and `new_plant_name` is not permitted.
+ */
+export type SpecimenSubmissionRequest =
+  SubmissionCreateFields & {
+    specimen_id: string;
+    plant_id?: SubmissionPlantId;
+    new_plant_name?: never;
   };
 
 /**
@@ -88,7 +107,8 @@ export type NewPlantSubmissionRequest =
  */
 export type SubmissionCreateRequest =
   | ExistingPlantSubmissionRequest
-  | NewPlantSubmissionRequest;
+  | NewPlantSubmissionRequest
+  | SpecimenSubmissionRequest;
 
 /**
  * Plant summary returned after submission creation.
@@ -117,6 +137,8 @@ export interface SubmissionCreateResponse {
   status: SubmissionStatus;
   revision: number;
   plant: SubmissionPlantSummary;
+  specimen_id?: string;
+  observed_at?: string;
   photos?: SubmissionPhotoSummary[];
   grouped?: boolean;
   message?: string | null;

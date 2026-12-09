@@ -68,9 +68,28 @@ function isMapPin(
     typeof pin.plant.common_name === 'string' &&
     pin.plant.common_name.trim() !== '' &&
 
+    (
+      pin.plant.growth_habit === null ||
+      typeof pin.plant.growth_habit === 'string'
+    ) &&
+
+    typeof pin.data_source === 'string' &&
     typeof pin.bloom_start === 'string' &&
     typeof pin.bloom_end === 'string' &&
     typeof pin.bloom_status === 'string' &&
+
+    (
+      pin.last_observed_at === null ||
+      typeof pin.last_observed_at === 'string'
+    ) &&
+
+    typeof pin.submission_count === 'number' &&
+    Number.isSafeInteger(pin.submission_count) &&
+    pin.submission_count >= 0 &&
+
+    typeof pin.external_count === 'number' &&
+    Number.isSafeInteger(pin.external_count) &&
+    pin.external_count >= 0 &&
 
     (
       pin.thumbnail_url === null ||
@@ -87,6 +106,7 @@ function isMapPin(
 export async function getMapPins(
   bounds: MapBounds,
   signal?: AbortSignal,
+  plantId?: string,
 ): Promise<MapPinsResponse> {
   const {
     west,
@@ -117,8 +137,16 @@ export async function getMapPins(
   const bbox =
     `${west},${south},${east},${north}`;
 
+  const query = new URLSearchParams({
+    bbox,
+  });
+
+  if (plantId) {
+    query.set('plant', plantId);
+  }
+
   const response = await fetch(
-    `${mapPinsUrl}?bbox=${encodeURIComponent(bbox)}`,
+    `${mapPinsUrl}?${query.toString()}`,
     { signal },
   );
 
@@ -150,19 +178,29 @@ export async function getMapPins(
 
     typeof result.truncated !== 'boolean' ||
 
-    !Array.isArray(result.results) ||
-    result.results.length > MAP_MAX_POINTS ||
-
-    !result.results.every(isMapPin)
+    !Array.isArray(result.results)
   ) {
     throw new Error(
       'Unexpected map response format.',
     );
   }
 
+  // Drop individual malformed pins instead of failing the whole response.
+  // A wide request (for example, every specimen for one plant) can include
+  // one outdated record; the remaining valid pins are still useful.
+  const validPins = result.results.filter(isMapPin);
+
+  if (result.results.length > 0 && validPins.length === 0) {
+    throw new Error(
+      'Unexpected map response format.',
+    );
+  }
+
+  const results = validPins.slice(0, MAP_MAX_POINTS);
+
   return {
     count: result.count,
     truncated: result.truncated,
-    results: result.results,
+    results,
   };
 }

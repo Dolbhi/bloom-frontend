@@ -60,6 +60,11 @@ export function onSessionExpired(
   };
 }
 
+// Used only by the account-checked submission transport. Never log this token.
+export function getSubmissionAccessToken(): string | null {
+  return accessToken;
+}
+
 function notifySessionExpired() {
   for (const listener of sessionExpiredListeners) {
     listener();
@@ -251,5 +256,3 @@ export async function updatePersonalDetails(details: {
     body: JSON.stringify(details),
   });
 }
-
-

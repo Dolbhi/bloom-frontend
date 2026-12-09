@@ -35,6 +35,7 @@ export function PlantTile({ plant, onPress, width = '100%' }: PlantTileProps) {
       />
       <View style={styles.content}>
         <Text style={styles.name}>{plant.name}</Text>
+        <Text style={styles.location}>{plant.category}</Text>
         {locationLine ? <Text style={styles.location}>{locationLine}</Text> : null}
         {status ? (
           <View style={styles.badge}>

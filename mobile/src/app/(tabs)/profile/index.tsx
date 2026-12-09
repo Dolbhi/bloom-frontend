@@ -10,6 +10,8 @@ import { Radii, Spacing } from '@/constants/theme';
 import { colors } from '@/theme/colors';
 import { displayTypography } from '@/theme/typography';
 import { useAuth } from '@/context/AuthContext';
+import { openCreditLink } from '@/components/PhotoCredit';
+import { ReviewerEligibility } from '@/components/ReviewerEligibility';
 
 export default function ProfileScreen() {
   const { status, user, signOut } = useAuth();
@@ -80,13 +82,16 @@ export default function ProfileScreen() {
           <Text accessibilityRole="header" style={displayTypography.sectionHeading}>Your sightings</Text>
           <View style={styles.card}>
             <Text style={styles.cardHeading}>
-              {guest ? 'No saved sightings' : `${user?.submissions?.results.length ?? 0} recent sightings`}
+              {guest ? 'No saved sightings' : 'Your submission history'}
             </Text>
             <Text style={styles.body}>
               {guest
                 ? 'Sign in to submit a sighting and view your own submissions.'
-                : 'Recent submissions are available from your account data.'}
+                : 'View your own submissions, publication status and reviewer comments.'}
             </Text>
+            {!guest && user && <BloomButton variant="secondary" label="My sightings" width="100%" onPress={() => router.push('/profile/sightings')} />}
+            {!guest && user?.id && <BloomButton variant="secondary" label="View public profile" width="100%"
+              onPress={() => router.push({ pathname: '/contributors/[id]', params: { id: user.id } })} />}
             <BloomButton variant="secondary" label="Submit a sighting" width="100%" onPress={() => router.navigate('/submit')} />
           </View>
         </View>
@@ -95,11 +100,7 @@ export default function ProfileScreen() {
           <Text accessibilityRole="header" style={displayTypography.sectionHeading}>Community</Text>
           <View style={styles.card}>
             <Text style={styles.cardHeading}>Review contributions</Text>
-            <Text style={styles.body}>
-              {user?.can_moderate
-                ? 'Open the moderation queue for reports and plant edits.'
-                : 'Moderation access is limited to users with the configured moderator eligibility or role.'}
-            </Text>
+            {!guest && user ? <ReviewerEligibility user={user} /> : <Text style={styles.body}>Sign in to view your community reviewer eligibility.</Text>}
             <BloomButton
               variant="secondary"
               label="Open moderation queue"
@@ -107,6 +108,18 @@ export default function ProfileScreen() {
               disabled={!user?.can_moderate}
               onPress={() => router.push('/profile/review')}
             />
+          </View>
+        </View>
+        <View style={styles.section}>
+          <Text accessibilityRole="header" style={displayTypography.sectionHeading}>About / Credits</Text>
+          <View style={styles.card}>
+            <Text style={styles.cardHeading}>Botanical data sources</Text>
+            <Text style={styles.body}>iNaturalist provides imported plant observations and photographs. Individual photograph credits and licences are shown in plant details.</Text>
+            <BloomButton variant="secondary" label="Visit iNaturalist" width="100%" onPress={() => void openCreditLink('https://www.inaturalist.org/')} />
+            <Text style={styles.body}>AusTraits 8.0.0 (CC-BY 4.0). Falster, Gallagher et al. (2021) AusTraits, a curated plant trait database for the Australian flora. Scientific Data 8: 254.</Text>
+            <BloomButton variant="secondary" label="AusTraits dataset" width="100%" onPress={() => void openCreditLink('https://doi.org/10.5281/zenodo.24543275')} />
+            <BloomButton variant="secondary" label="AusTraits licence" width="100%" onPress={() => void openCreditLink('https://creativecommons.org/licenses/by/4.0/')} />
+            <Text style={styles.body}>Thank you to Bloom community contributors and the original observers and photographers.</Text>
           </View>
         </View>
       </View>

@@ -7,6 +7,7 @@ import { monthNames } from '../utils/calendar';
 import type {
   Plant,
   PlantPhoto,
+  PhotoCredit,
   PlantSightingLocation,
   PlantSubmission,
   BloomPrediction,
@@ -50,15 +51,23 @@ interface PaginatedResponse<T> {
   results: T[];
 }
 
+interface CreditRecord {
+  attribution: string;
+  license: string;
+  source: string;
+  source_url: string | null;
+}
+
 interface PlantRecord {
+  family?: string | null;
+  growth_habit?: string | null;
+  flowering_months?: string[] | null;
+  hero_photo_credit?: CreditRecord | null;
   id: BackendId;
   common_name: string;
   scientific_name: string | null;
   description: string;
   hero_photo_url?: string | null;
-  family?: string | null;
-  growth_habit?: string | null;
-  flowering_months?: string[];
   is_tracked?: boolean;
 }
 
@@ -71,6 +80,9 @@ interface PlantSearchRecord {
 }
 
 interface PredictionRecord {
+  confidence?: number | null;
+  confidence_label?: string | null;
+  method?: string | null;
   summary: string;
   bloom_status: string;
   start?: string | null;
@@ -88,6 +100,9 @@ interface PhotoRecord {
 interface SubmissionRecord {
   photos?: PhotoRecord[];
   id: BackendId;
+
+  specimen_id?: BackendId;
+  observed_at?: string | null;
 
   photo_url?: string | null;
   thumbnail_url?: string | null;
@@ -388,6 +403,9 @@ function toPrediction(
       record.summary ||
       'Prediction summary unavailable',
 
+    confidence: typeof record.confidence === 'number' && Number.isFinite(record.confidence) && record.confidence >= 0 && record.confidence <= 1 ? record.confidence : null,
+    confidenceLabel: typeof record.confidence_label === 'string' ? record.confidence_label : null,
+    method: typeof record.method === 'string' ? record.method : null,
     start: record.start ?? null,
 
     end: record.end ?? null,
@@ -410,30 +428,57 @@ function toPrediction(
 // Community submission mapping
 // ============================================================
 
+function toCredit(record: CreditRecord | null | undefined): PhotoCredit | null {
+  if (!record || typeof record.source !== 'string' || !record.source.trim()) return null;
+  return {
+    attribution: typeof record.attribution === 'string' ? record.attribution.trim() : '',
+    license: typeof record.license === 'string' ? record.license.trim() : '',
+    source: record.source,
+    sourceUrl: safePhotoUrl(record.source_url),
+  };
+}
+
+function isSeedPhoto(value: string | null | undefined): boolean {
+  if (!value) return false;
+  try {
+    return /\/api\/v1\/photos\/submissions\/[^/]+\/seed\//.test(new URL(value).pathname);
+  } catch { return false; }
+}
+
 function toPhotos(record: SubmissionRecord): PlantPhoto[] {
   if (Array.isArray(record.photos)) {
     const photos = record.photos.flatMap((photo): PlantPhoto[] => {
-      if (!photo || (typeof photo.id !== 'string' && typeof photo.id !== 'number')) return [];
+      if (!photo) return [];
       const photoUrl = safePhotoUrl(photo.photo_url);
       const thumbnailUrl = safePhotoUrl(photo.thumbnail_url);
-      if (!photoUrl && !thumbnailUrl) return [];
-      return [{ id: String(photo.id), photoUrl, thumbnailUrl,
+      if ((!photoUrl && !thumbnailUrl) || isSeedPhoto(photoUrl ?? thumbnailUrl)) return [];
+      return [{ id: photo.id == null ? `legacy-${record.id}` : String(photo.id), photoUrl, thumbnailUrl,
+        credit: null,
         createdAt: typeof photo.created_at === 'string' ? photo.created_at : null }];
     });
     if (photos.length > 0) return photos;
   }
   const photoUrl = safePhotoUrl(record.photo_url);
   const thumbnailUrl = safePhotoUrl(record.thumbnail_url);
-  return photoUrl || thumbnailUrl ? [{ id: `legacy-${record.id}`, photoUrl, thumbnailUrl, createdAt: null }] : [];
+  return (photoUrl || thumbnailUrl) && !isSeedPhoto(photoUrl ?? thumbnailUrl) ? [{ id: `legacy-${record.id}`, photoUrl, thumbnailUrl, credit: null, createdAt: record.created_at ?? null }] : [];
 }
 
-function toLocations(details?: PlantDetailRecord): PlantSightingLocation[] | undefined {
+function toLocations(
+  details: PlantDetailRecord | undefined,
+  specimensBySubmission: Map<string, string>,
+): PlantSightingLocation[] | undefined {
   if (!Array.isArray(details?.locations)) return undefined;
   return details.locations.flatMap((location): PlantSightingLocation[] => {
     if (!location || (typeof location.submission_id !== 'string' && typeof location.submission_id !== 'number') ||
       !Number.isFinite(location.lat) || !Number.isFinite(location.lng) ||
       Math.abs(location.lat) > 90 || Math.abs(location.lng) > 180) return [];
-    return [{ submissionId: String(location.submission_id), latitude: location.lat, longitude: location.lng }];
+    const submissionId = String(location.submission_id);
+    return [{
+      submissionId,
+      specimenId: specimensBySubmission.get(submissionId),
+      latitude: location.lat,
+      longitude: location.lng,
+    }];
   });
 }
 
@@ -442,6 +487,10 @@ function toSubmission(
 ): PlantSubmission {
   return {
     id: String(record.id),
+    specimenId:
+      record.specimen_id != null
+        ? String(record.specimen_id)
+        : null,
     photos: toPhotos(record),
     contributorId: record.contributor?.id != null ? String(record.contributor.id) : undefined,
 
@@ -451,6 +500,9 @@ function toSubmission(
 
     submittedAt:
       record.created_at ?? null,
+
+    observedAt:
+      record.observed_at ?? null,
 
     photoUrl:
       safePhotoUrl(record.photo_url),
@@ -529,16 +581,26 @@ function toPlant(
   const submissions =
     getSubmissionRecords(details)
       .map(toSubmission);
+  const specimensBySubmission = new Map<string, string>();
+  for (const submission of submissions) {
+    if (submission.specimenId) {
+      specimensBySubmission.set(
+        submission.id,
+        submission.specimenId,
+      );
+    }
+  }
+  const visibleSubmissions = submissions.filter(submission =>
+    !isSeedPhoto(submission.photoUrl ?? submission.thumbnailUrl) || Boolean(submission.photos?.length));
+  const visibleLocations = toLocations(details, specimensBySubmission)?.filter(location =>
+    !submissions.some(submission => submission.id === location.submissionId &&
+      !visibleSubmissions.includes(submission)));
 
-  const heroPhotoUrl =
-    safePhotoUrl(
-      details?.hero_photo_url ??
-      record.hero_photo_url,
-    ) ??
-    submissions.find(
-      (submission) => submission.photoUrl,
-    )?.photoUrl ??
-    null;
+  const backendHero = safePhotoUrl(details?.hero_photo_url ?? record.hero_photo_url);
+  const fallbackPhoto = visibleSubmissions.flatMap(submission => submission.photos ?? [])
+    .find(photo => photo.photoUrl || photo.thumbnailUrl);
+  const useBackendHero = Boolean(backendHero && !isSeedPhoto(backendHero));
+  const heroPhotoUrl = useBackendHero ? backendHero : fallbackPhoto?.photoUrl ?? fallbackPhoto?.thumbnailUrl ?? null;
 
   const bloomMonths = prediction
     ? getBloomMonths(
@@ -571,13 +633,33 @@ function toPlant(
     category:
       /shrub|bush/i.test(record.growth_habit ?? '')
         ? 'Shrubs'
-        : /flower|herb|vine/i.test(record.growth_habit ?? '')
-          ? 'Flowers'
-          : 'Trees',
+        : /tree/i.test(record.growth_habit ?? '')
+          ? 'Trees'
+          : /herb/i.test(record.growth_habit ?? '')
+            ? 'Herbs'
+            : /climb|vine/i.test(record.growth_habit ?? '')
+              ? 'Climbers'
+              : /flower/i.test(record.growth_habit ?? '')
+                ? 'Flowers'
+                : record.growth_habit?.trim()
+                  ? 'Other'
+                  : 'Unknown',
+
+    family: record.family ?? null,
+    growthHabit: record.growth_habit ?? null,
+    typicalFloweringMonths: Array.isArray(record.flowering_months)
+      ? [...new Set(record.flowering_months
+        .filter((month): month is string => typeof month === 'string' && /^(0[1-9]|1[0-2])$/.test(month))
+        .map(Number))]
+        .sort((a, b) => a - b)
+      : [],
 
     photo: heroPhotoUrl ? { uri: heroPhotoUrl } : null,
 
     hasRealPhoto: heroPhotoUrl !== null,
+    heroPhotoCredit: useBackendHero
+      ? toCredit(details?.hero_photo_credit ?? record.hero_photo_credit)
+      : fallbackPhoto?.credit ?? null,
 
     bloomMonths,
 
@@ -596,14 +678,15 @@ function toPlant(
     contributorNote:
       'No contributor notes available',
 
-    locations: toLocations(details),
+    locations: visibleLocations,
     hasMoreSubmissions: Boolean(details?.submissions && !Array.isArray(details.submissions) && details.submissions.next),
     submissions: details?.submissions
-      ? submissions
+      ? visibleSubmissions
       : undefined,
 
     submissionCount:
       getSubmissionCount(details),
+    hiddenSeedSightings: submissions.length - visibleSubmissions.length,
 
     prediction,
   };
@@ -684,24 +767,45 @@ export const plantApi: PlantApi = {
   // ----------------------------------------------------------
 
   async listPlants() {
-    const response = await getJson<
-      PlantRecord[] |
-      PaginatedResponse<PlantRecord>
-    >(plantsUrl);
-
-    const records = Array.isArray(response)
-      ? response
-      : response.results;
-
-    if (!Array.isArray(records)) {
-      throw new Error(
-        'Unexpected plant list response.',
-      );
+    const records = new Map<string, PlantRecord>();
+    const seen = new Set<string>();
+    const catalogue = new URL(plantsUrl);
+    let next: string | null = plantsUrl;
+    while (next) {
+      const url: URL = new URL(next, plantsUrl);
+      if (url.origin !== catalogue.origin || url.pathname.replace(/\/+$/, '') !== catalogue.pathname.replace(/\/+$/, '') || url.username || url.password || seen.has(url.href) || seen.size >= 100) {
+        throw new Error('Invalid or excessive catalogue pagination.');
+      }
+      seen.add(url.href);
+      const response: PlantRecord[] | PaginatedResponse<PlantRecord> = await getJson(url.href);
+      const page = Array.isArray(response) ? response : response.results;
+      if (!Array.isArray(page)) throw new Error('Unexpected plant list response.');
+      for (const record of page) records.set(String(record.id), record);
+      next = Array.isArray(response) ? null : response.next;
     }
-
-    return records.map(
-      (record) => toPlant(record),
-    );
+    // The catalogue does not yet expose photos or predictions. Enrich it
+    // using the public detail endpoint, with at most four requests in flight.
+    const cataloguePlants = [...records.values()];
+    const enriched: Plant[] = [];
+    for (let index = 0; index < cataloguePlants.length; index += 4) {
+      const batch = cataloguePlants.slice(index, index + 4);
+      const results = await Promise.all(batch.map(async (record): Promise<Plant> => {
+        try {
+          const detail = await getJson<PlantDetailRecord>(
+            `${plantsUrl}/${encodeURIComponent(String(record.id))}`,
+          );
+          if (String(detail.id) !== String(record.id)) {
+            throw new Error('Unexpected plant detail ID.');
+          }
+          return toPlant(record, detail);
+        } catch {
+          // Keep the catalogue usable if an individual detail request fails.
+          return toPlant(record);
+        }
+      }));
+      enriched.push(...results);
+    }
+    return enriched;
   },
 
 

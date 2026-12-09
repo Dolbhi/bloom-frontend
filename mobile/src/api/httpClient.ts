@@ -1,3 +1,5 @@
+import { apiBaseUrl } from './apiClient';
+
 export type ApiRequestOptions = {
   method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   body?: unknown;
@@ -9,14 +11,8 @@ export type AuthenticatedRequest = <T>(
   options?: Omit<ApiRequestOptions, 'accessToken'>,
 ) => Promise<T>;
 
-const configuredApiBaseUrl = process.env.EXPO_PUBLIC_API_BASE_URL;
-
 export function getApiBaseUrl() {
-  const baseUrl = configuredApiBaseUrl?.trim().replace(/\/+$/, '');
-  if (!baseUrl) {
-    throw new Error('Set EXPO_PUBLIC_API_BASE_URL to the backend /api/v1 URL.');
-  }
-  return baseUrl;
+  return apiBaseUrl;
 }
 
 function describeError(payload: unknown, status: number): string {

@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { apiBaseUrl } from '@/api/apiClient';
 import { Image, StyleSheet, View } from 'react-native';
-import { Text } from 'react-native-paper';
-import { authRequest } from '@/api/authApi';
+import { Checkbox, Text, TextInput, Button } from 'react-native-paper';
+import { authRequest, getCurrentUser, getSubmissionAccessToken } from '@/api/authApi';
 import { BloomButton } from '@/components/BloomButton';
 import { BloomLogo } from '@/components/BloomLogo';
 import { BloomScreen } from '@/components/BloomScreen';
@@ -47,83 +49,105 @@ export default function ReviewScreen() {
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const loadQueue = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const queue = await authRequest<QueuePage>('/moderation/queue/?limit=50');
-      setItems(queue.results);
-    } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : 'Could not load the moderation queue.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (status !== 'authenticated' || !user?.can_moderate) return;
-    let active = true;
-    void (async () => {
-      try {
-        const queue = await authRequest<QueuePage>('/moderation/queue/?limit=50');
-        if (active) setItems(queue.results);
-      } catch (requestError) {
-        if (active) {
-          setError(requestError instanceof Error ? requestError.message : 'Could not load the moderation queue.');
-        }
-      } finally {
-        if (active) setLoading(false);
-      }
-    })();
-    return () => { active = false; };
-  }, [status, user?.can_moderate, loadQueue]);
-
-  const plantEditDecision = async (item: PlantEditQueueItem, decision: 'approve' | 'request_changes' | 'reject') => {
-    setBusyId(item.id);
-    setError(null);
-    try {
-      await authRequest(`/moderation/plant-edits/${encodeURIComponent(item.id)}/decision/`, {
-        method: 'POST',
-        body: JSON.stringify({ decision }),
-      });
-      setItems((current) => current.filter((entry) => entry.id !== item.id));
-    } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : 'Could not complete the decision.');
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const dismissReport = async (item: ReportQueueItem) => {
-    setBusyId(item.id);
-    setError(null);
-    try {
-      await authRequest(`/moderation/reports/${encodeURIComponent(item.id)}/dismiss/`, { method: 'POST' });
-      setItems((current) => current.filter((entry) => entry.id !== item.id));
-    } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : 'Could not dismiss the report.');
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const removeReportedSubmission = async (item: ReportQueueItem) => {
-    setBusyId(item.id);
-    setError(null);
-    try {
-      await authRequest(`/moderation/submissions/${encodeURIComponent(item.submission_id)}/decision/`, {
-        method: 'POST',
-        body: JSON.stringify({ decision: 'remove' }),
-      });
-      setItems((current) => current.filter((entry) => entry.id !== item.id));
-    } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : 'Could not remove the submission.');
-    } finally {
-      setBusyId(null);
-    }
-  };
-
   const allowed = status === 'authenticated' && Boolean(user?.can_moderate);
+  const accountId = allowed ? user?.id : undefined;
+  const generation = useRef(0);
+  const locked = useRef(false);
+  const [details, setDetails] = useState<Record<string, { current: Record<string, string>; reason: string }>>({});
+  const [notice, setNotice] = useState('');
+  const [selected, setSelected] = useState<{ item: QueueItem; decision: 'approve' | 'request_changes' | 'reject' | 'dismiss' | 'remove' } | null>(null);
+  const [comment, setComment] = useState('');
+  const pending = useRef<typeof selected>(null);
+  const acknowledged = useRef(false);
+  const [checked, setChecked] = useState(false);
+
+  function cancelDecision() {
+    if (locked.current) return;
+    pending.current = null;
+    acknowledged.current = false;
+    setChecked(false);
+    setSelected(null);
+    setComment('');
+  }
+
+  const loadQueue = useCallback(async () => {
+    if (!accountId) return;
+    const request = ++generation.current;
+    setLoading(true); setError(null); setItems([]); setDetails({});
+    try {
+      const account = await getCurrentUser();
+      if (account.id !== accountId || !account.can_moderate) throw new Error('Moderation access changed. Check Profile.');
+      const all: QueueItem[] = [];
+      const seen = new Set<string>();
+      const base = new URL(apiBaseUrl);
+      const queuePath = `${base.pathname.replace(/\/+$/, '')}/moderation/queue/`;
+      const queueUrl = `${base.origin}${queuePath}`;
+      let path: string | null = '/moderation/queue/?limit=50';
+      while (path) {
+        if (seen.has(path) || seen.size >= 100) throw new Error('Queue pagination could not be completed.');
+        seen.add(path);
+        const page: QueuePage = await authRequest<QueuePage>(path);
+        all.push(...page.results);
+        if (request !== generation.current) return;
+        if (page.next) {
+          const next: URL = new URL(page.next, queueUrl);
+          if (next.origin !== base.origin || next.pathname.replace(/\/+$/, '') !== queuePath.replace(/\/+$/, '')) throw new Error('Unexpected moderation queue link.');
+          path = next.toString();
+        } else path = null;
+      }
+      const information: Record<string, { current: Record<string, string>; reason: string }> = {};
+      for (const item of all) {
+        if (request !== generation.current) return;
+        if (item.type === 'plant_edit') information[item.id] = await authRequest(`/moderation/plant-edits/${encodeURIComponent(item.id)}/`);
+      }
+      if (request === generation.current) { setItems(all); setDetails(information); }
+    } catch (e) {
+      if (request === generation.current) setError(e instanceof Error ? e.message : 'Could not load moderation queue.');
+    } finally {
+      if (request === generation.current) setLoading(false);
+    }
+  }, [accountId]);
+
+  useFocusEffect(useCallback(() => {
+    pending.current = null; acknowledged.current = false; setChecked(false);
+    setSelected(null); setNotice('');
+    if (accountId) void loadQueue();
+    return () => { generation.current++; pending.current = null; acknowledged.current = false; };
+  }, [accountId, loadQueue]));
+
+  function choose(item: QueueItem, decision: 'approve' | 'request_changes' | 'reject' | 'dismiss' | 'remove') {
+    if (locked.current || !allowed) return;
+    if (pending.current) return;
+    const next = { item, decision };
+    pending.current = next;
+    acknowledged.current = false;
+    setChecked(false); setComment(''); setSelected(next);
+  }
+
+  async function confirmDecision() {
+    const intent = pending.current;
+    if (!intent || intent !== selected || !acknowledged.current || locked.current || !accountId || !allowed || (intent.decision === 'request_changes' && !comment.trim())) return;
+    const { item, decision } = intent;
+    pending.current = null;
+    acknowledged.current = false;
+    setChecked(false);
+    locked.current = true; setBusyId(item.id); setError(null); setNotice('');
+    try {
+      const account = await getCurrentUser();
+      if (account.id !== accountId || !account.can_moderate || !getSubmissionAccessToken()) throw new Error('Moderation access changed. Check Profile.');
+      const path = item.type === 'plant_edit' ? `/moderation/plant-edits/${encodeURIComponent(item.id)}/decision/` : decision === 'dismiss' ? `/moderation/reports/${encodeURIComponent(item.id)}/dismiss/` : `/moderation/submissions/${encodeURIComponent(item.submission_id)}/decision/`;
+      await authRequest(path, { method: 'POST', ...(decision === 'dismiss' ? {} : { body: JSON.stringify({ decision, comment: comment.trim() }) }) }, false);
+      setSelected(null); setNotice('Moderation decision saved.');
+      await loadQueue();
+    } catch (e) {
+      setSelected(null);
+      setError(`${e instanceof Error ? e.message : 'Could not confirm decision.'} Refresh the queue before trying again.`);
+    } finally { locked.current = false; setBusyId(null); }
+  }
+
+  const plantEditDecision = (item: PlantEditQueueItem, decision: 'approve' | 'request_changes' | 'reject') => choose(item, decision);
+  const dismissReport = (item: ReportQueueItem) => choose(item, 'dismiss');
+  const removeReportedSubmission = (item: ReportQueueItem) => choose(item, 'remove');
 
   return (
     <BloomScreen
@@ -142,6 +166,23 @@ export default function ReviewScreen() {
       }
     >
       <View style={styles.sections}>
+        {allowed && <BloomButton label="Refresh queue" variant="secondary" width="100%" disabled={loading || busyId !== null || selected !== null} onPress={() => void loadQueue()} />}
+        {allowed && !!notice && <Text accessibilityLiveRegion="polite" style={styles.body}>{notice}</Text>}
+        {allowed && selected && (
+          <View style={styles.card}>
+            <Text accessibilityRole="header" style={styles.title}>Confirm moderation decision</Text>
+            <Text style={styles.body}>{selected.item.type === 'plant_edit' ? selected.item.plant.common_name : selected.item.plant_name}</Text>
+            <Text style={styles.body}>{selected.decision === 'remove' ? 'Remove this sighting from the public app? This affects the contributor.' : `Confirm ${selected.decision.replace(/_/g, ' ')}?`}</Text>
+            {selected.decision !== 'dismiss' && <TextInput mode="outlined" label={selected.decision === 'request_changes' ? 'Comment (required)' : 'Comment (optional)'} value={comment} onChangeText={setComment} multiline maxLength={2000} editable={busyId === null} />}
+            <Checkbox.Item label="I intend to apply this decision" status={checked ? 'checked' : 'unchecked'} disabled={busyId !== null} onPress={() => {
+              if (!pending.current || locked.current) return;
+              acknowledged.current = !acknowledged.current;
+              setChecked(acknowledged.current);
+            }} />
+            <Button mode="outlined" disabled={busyId !== null} onPress={cancelDecision}>Cancel — keep unchanged</Button>
+            <Button mode="contained" disabled={!checked || busyId !== null || (selected.decision === 'request_changes' && !comment.trim())} loading={busyId !== null} onPress={() => void confirmDecision()}>Apply {selected.decision.replace(/_/g, ' ')}</Button>
+          </View>
+        )}
         {!allowed ? (
           <View style={styles.guidance}>
             <Text style={styles.body}>
@@ -150,7 +191,7 @@ export default function ReviewScreen() {
                 : 'Sign in with an account that has moderation access to view this queue.'}
             </Text>
           </View>
-        ) : loading ? (
+        ) : selected ? null : loading ? (
           <Text accessibilityLiveRegion="polite" style={styles.body}>Loading moderation queue.</Text>
         ) : error ? (
           <View style={styles.guidance}>
@@ -167,9 +208,10 @@ export default function ReviewScreen() {
               <>
                 <Text accessibilityRole="header" style={styles.title}>{item.plant.common_name}</Text>
                 <Text style={styles.helper}>Plant edit by {item.contributor.display_name}</Text>
+                <Text style={styles.body}>Reason: {details[item.id]?.reason || 'No reason supplied'}</Text>
                 {Object.entries(item.proposed_changes).map(([field, value]) => (
                   <Text key={field} style={styles.body}>
-                    {field}: {value}
+                    {field.replace(/_/g, ' ')}{"\n"}Current: {details[item.id]?.current[field] ?? 'Unavailable'}{"\n"}Proposed: {value}
                   </Text>
                 ))}
                 <View style={styles.actions}>
@@ -177,20 +219,20 @@ export default function ReviewScreen() {
                     label="Request changes"
                     variant="secondary"
                     width="100%"
-                    disabled={busyId === item.id}
+                    disabled={busyId !== null}
                     onPress={() => void plantEditDecision(item, 'request_changes')}
                   />
                   <BloomButton
                     label="Approve"
                     width="100%"
-                    disabled={busyId === item.id}
+                    disabled={busyId !== null}
                     onPress={() => void plantEditDecision(item, 'approve')}
                   />
                   <BloomButton
                     label="Reject"
                     variant="secondary"
                     width="100%"
-                    disabled={busyId === item.id}
+                    disabled={busyId !== null}
                     onPress={() => void plantEditDecision(item, 'reject')}
                   />
                 </View>
@@ -208,7 +250,7 @@ export default function ReviewScreen() {
                 )}
                 <Text accessibilityRole="header" style={styles.title}>{item.plant_name}</Text>
                 <Text style={styles.helper}>
-                  Reported by {item.contributor.display_name} · report weight {item.weight}
+                  Sighting contributor: {item.contributor.display_name} · report weight {item.weight}
                 </Text>
                 <View style={styles.guidance}>
                   <Text style={styles.body}>{item.reason}</Text>
@@ -218,13 +260,13 @@ export default function ReviewScreen() {
                     label="Dismiss report"
                     variant="secondary"
                     width="100%"
-                    disabled={busyId === item.id}
+                    disabled={busyId !== null}
                     onPress={() => void dismissReport(item)}
                   />
                   <BloomButton
                     label="Remove submission"
                     width="100%"
-                    disabled={busyId === item.id}
+                    disabled={busyId !== null}
                     onPress={() => void removeReportedSubmission(item)}
                   />
                 </View>
