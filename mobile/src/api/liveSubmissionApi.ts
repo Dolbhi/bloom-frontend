@@ -14,13 +14,14 @@ if (configuredUrl.username || configuredUrl.password || configuredUrl.hash || co
   throw new Error('Invalid submission API configuration.');
 }
 
-// Restrict requests to known API paths. Use the backend's canonical slashless URLs.
+// Restrict requests to known API paths. CONTRACT.md documents these with a
+// trailing slash, so normalise to that canonical form.
 function createClient(ownerId: string): SubmissionHttpClient {
   return {
     async request(request) {
       const [path, query] = request.path.split('?');
-      const canonical = path.replace(/\/+$/, '');
-      if (!['/plants/search', '/uploads/presign', '/submissions'].includes(canonical)) {
+      const canonical = `${path.replace(/\/+$/, '')}/`;
+      if (!['/plants/search/', '/uploads/presign/', '/submissions/'].includes(canonical)) {
         throw new Error('Unsupported submission endpoint.');
       }
       const headers: Record<string, string> = { Accept: 'application/json' };
@@ -29,7 +30,7 @@ function createClient(ownerId: string): SubmissionHttpClient {
         if (!token) return { status: 401, body: null };
         // Verify ownership with the very same token that will sign the write.
         // Do not automatically refresh or replay a publication request.
-        const identity = await fetch(`${base}/users/me`, {
+        const identity = await fetch(`${base}/users/me/`, {
           headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
           signal: request.signal, redirect: 'error', credentials: 'omit',
         });

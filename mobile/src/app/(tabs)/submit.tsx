@@ -281,8 +281,9 @@ function SightingForm({ ownerId }: { ownerId: string | null }) {
     try {
       const results = await liveSubmissionApi(ownerId).searchPlants(name);
       if (version !== searchVersion.current) return;
-      setMatches(results.filter((item) => item.status === 'approved'));
-      setSearchMessage(results.length ? 'Select a matching plant below.' : 'No matching plants found. You may submit a new name.');
+      const approved = results.filter((item) => item.status === 'approved');
+      setMatches(approved);
+      setSearchMessage(approved.length ? 'Select a matching plant below.' : 'No matching plants found. You may submit a new name.');
     } catch {
       if (version === searchVersion.current) setSearchMessage('Search unavailable. You can save a new-name sighting offline.');
     } finally {

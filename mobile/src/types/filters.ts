@@ -67,7 +67,8 @@ export function plantMatchesBloomFilters(
     plant.bloomMonths.some((month) => filters.months.includes(month));
   const matchingDistance =
     filters.maxDistanceKm === null ||
-    (plant.distanceKm !== undefined && plant.distanceKm <= filters.maxDistanceKm);
+    (Number.isFinite(plant.distanceKm) &&
+      (plant.distanceKm as number) <= filters.maxDistanceKm);
   const matchingAllergy =
     filters.allergyRisks.length === 0 ||
     (plant.pollenLevel !== undefined && filters.allergyRisks.includes(plant.pollenLevel));

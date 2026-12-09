@@ -9,6 +9,9 @@ import { BloomButton } from '@/components/BloomButton';
 import { BloomScreen } from '@/components/BloomScreen';
 import { PlantPhotoGallery } from '@/components/PlantPhotoGallery';
 import { PlantLocationMap } from '@/components/PlantLocationMap';
+import { PhotoCredit } from '@/components/PhotoCredit';
+import { ReportSubmissionDialog } from '@/components/ReportSubmissionDialog';
+import { SuggestPlantEditDialog } from '@/components/SuggestPlantEditDialog';
 import { ControlSize, Radii, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { colors } from '@/theme/colors';
@@ -71,7 +74,7 @@ function CommunitySightingCard({
 
         <View style={styles.sightingIdentity}>
           <Text style={styles.cardTitle}>
-            Community sighting
+            {submission.photoCredit ? 'Imported sighting' : 'Community sighting'}
           </Text>
 
           <View style={styles.metadataRow}>
@@ -83,7 +86,7 @@ function CommunitySightingCard({
             />
 
             <Text style={styles.metadataText}>
-              {submission.contributorName}
+              {submission.photoCredit?.source === 'inaturalist' ? 'iNaturalist observation' : submission.contributorName}
             </Text>
           </View>
 
@@ -106,6 +109,8 @@ function CommunitySightingCard({
       </View>
 
 
+      <PhotoCredit credit={submission.photoCredit} />
+
       {/* Recorded flowering period */}
 
       <View style={styles.sightingFooter}>
@@ -121,6 +126,7 @@ function CommunitySightingCard({
         </Text>
       </View>
 
+      <ReportSubmissionDialog submissionId={submission.id} />
     </View>
   );
 }
@@ -473,6 +479,7 @@ export function PlantDetailsContent({
 
   const main = (
     <View style={styles.main}>
+        {showHeroPhoto && <PhotoCredit credit={plant.heroPhotoCredit} />}
 
         {/* ====================================================
             Section 1: Plant identity
@@ -718,6 +725,7 @@ export function PlantDetailsContent({
         <Text style={styles.bodyText}>
           {plant.description}
         </Text>
+        <SuggestPlantEditDialog plant={plant} />
         <Text style={styles.bodyText}>Growth habit: {plant.growthHabit ?? 'Unknown'}</Text>
         <Text style={styles.bodyText}>Family: {plant.family ?? 'Unknown'}</Text>
         <Text style={styles.bodyText}>
@@ -761,8 +769,7 @@ export function PlantDetailsContent({
         </Text>
 
         <Text style={styles.bodyText}>
-          Explore photographs and flowering records
-          contributed by the Bloom community.
+          Explore photographs and flowering records from Bloom contributors and imported observations.
         </Text>
 
         {plant.submissions === undefined ? (
