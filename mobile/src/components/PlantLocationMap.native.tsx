@@ -24,7 +24,6 @@ export function PlantLocationMap({ locations, onMarkerPress }: PlantLocationMapP
       </MapView>
     </View>
     <Text style={styles.text}>{locations.length} recorded {locations.length === 1 ? 'location' : 'locations'}. Drag to explore or pinch to zoom.</Text>
-    {locations.map((location, index) => <Text key={`${location.submissionId}:${index}`} style={styles.text}>Sighting {index + 1}: {location.latitude.toFixed(5)}, {location.longitude.toFixed(5)}</Text>)}
   </View>;
 }
 const styles = StyleSheet.create({ container: { gap: 8 }, frame: { height: 240, borderRadius: 16, overflow: 'hidden', borderWidth: 1, borderColor: colors.border, backgroundColor: colors.paleGreen }, map: { width: '100%', height: '100%' }, text: { color: colors.deepPlum, fontSize: 15, lineHeight: 23, fontFamily: 'NotoSans_400Regular' } });
