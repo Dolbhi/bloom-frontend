@@ -388,3 +388,43 @@ export const specimenApi: SpecimenApi = {
     return toSpecimen(body);
   },
 };
+
+/**
+ * Load imported sightings for the given specimens.
+ *
+ * Plant details expose only community submissions, so imported sightings
+ * must be read from each submission's specimen. A specimen that cannot be
+ * loaded is skipped rather than failing the whole list.
+ */
+export async function getExternalSightingsForSpecimens(
+  specimenIds: readonly string[],
+): Promise<SpecimenExternalSighting[]> {
+  const uniqueIds = [
+    ...new Set(specimenIds.filter((id) => id)),
+  ];
+  const sightings: SpecimenExternalSighting[] = [];
+  const seen = new Set<string>();
+
+  for (let index = 0; index < uniqueIds.length; index += 4) {
+    const batch = uniqueIds.slice(index, index + 4);
+    const specimens = await Promise.all(
+      batch.map(async (id) => {
+        try {
+          return await specimenApi.getSpecimenById(id);
+        } catch {
+          return null;
+        }
+      }),
+    );
+
+    for (const specimen of specimens) {
+      for (const sighting of specimen?.externalSightings ?? []) {
+        if (seen.has(sighting.id)) continue;
+        seen.add(sighting.id);
+        sightings.push(sighting);
+      }
+    }
+  }
+
+  return sightings;
+}
