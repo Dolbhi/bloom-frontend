@@ -1,20 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { ApiRequestError, authRequest } from '../api/authApi';
+import { ApiRequestError } from '../api/authApi';
 import {
   AlertPreferencesUnavailableError,
   createNotificationApi,
-  type AuthenticatedRequest,
+  notificationRequest,
 } from '../api/notificationApi';
 import type { AlertPreferences, AlertPreferencesPatch } from '../types/notification';
-
-const request: AuthenticatedRequest = <T,>(
-  path: string,
-  options?: { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: unknown },
-) => authRequest<T>(path, {
-  method: options?.method,
-  body: options?.body === undefined ? undefined : JSON.stringify(options.body),
-});
 
 export type AlertPreferencesStatus =
   | 'idle'
@@ -34,12 +26,13 @@ function messageFor(error: unknown): string {
  * (`GET/PATCH /alerts/preferences/`, CONTRACT.md section 6.6).
  */
 export function useAlertPreferences(enabled: boolean) {
-  const api = useMemo(() => createNotificationApi(request), []);
+  const api = useMemo(() => createNotificationApi(notificationRequest), []);
   const [preferences, setPreferences] = useState<AlertPreferences | null>(null);
   const [status, setStatus] = useState<AlertPreferencesStatus>(enabled ? 'loading' : 'idle');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const savingRef = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -86,8 +79,9 @@ export function useAlertPreferences(enabled: boolean) {
   }, []);
 
   const save = useCallback(async (patch: AlertPreferencesPatch) => {
-    if (!enabled || saving) return null;
+    if (!enabled || savingRef.current) return null;
 
+    savingRef.current = true;
     setSaving(true);
     setError(null);
     try {
@@ -105,9 +99,10 @@ export function useAlertPreferences(enabled: boolean) {
       }
       throw requestError;
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
-  }, [api, enabled, saving]);
+  }, [api, enabled]);
 
   return {
     preferences,

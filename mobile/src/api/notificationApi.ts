@@ -1,4 +1,4 @@
-import { ApiRequestError } from './authApi';
+import { ApiRequestError, authRequest } from './authApi';
 import { apiBaseUrl } from './apiClient';
 import type {
   AlertPreferences,
@@ -20,6 +20,15 @@ export type AuthenticatedRequest = <T>(
   path: string,
   options?: { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: unknown },
 ) => Promise<T>;
+
+/** Authenticated JSON transport shared by notification and alert callers. */
+export const notificationRequest: AuthenticatedRequest = <T,>(
+  path: string,
+  options?: { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: unknown },
+) => authRequest<T>(path, {
+  method: options?.method,
+  body: options?.body === undefined ? undefined : JSON.stringify(options.body),
+});
 
 /**
  * The notification endpoints are not implemented by the backend yet

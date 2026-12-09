@@ -4,11 +4,10 @@ import { Button, Text } from 'react-native-paper';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { router } from 'expo-router';
 
-import { authRequest } from '@/api/authApi';
 import {
   createNotificationApi,
+  notificationRequest,
   NotificationsUnavailableError,
-  type AuthenticatedRequest,
 } from '@/api/notificationApi';
 import { AlertPreferencesCard } from '@/components/AlertPreferencesCard';
 import { BloomButton } from '@/components/BloomButton';
@@ -48,14 +47,6 @@ const externalResources = {
 
 type ResourceKey = keyof typeof externalResources;
 
-const requestNotifications: AuthenticatedRequest = <T,>(
-  path: string,
-  options?: { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: unknown },
-) => authRequest<T>(path, {
-  method: options?.method,
-  body: options?.body === undefined ? undefined : JSON.stringify(options.body),
-});
-
 function messageFor(error: unknown) {
   return error instanceof Error ? error.message : 'Unable to load notifications.';
 }
@@ -71,7 +62,7 @@ export default function AlertsScreen() {
   const [notificationError, setNotificationError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [linkError, setLinkError] = useState('');
-  const api = useMemo(() => createNotificationApi(requestNotifications), []);
+  const api = useMemo(() => createNotificationApi(notificationRequest), []);
 
   const openResource = async (resource: ResourceKey) => {
     setLinkError('');
