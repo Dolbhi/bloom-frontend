@@ -40,22 +40,71 @@ export interface PlantPhoto {
 }
 
 export interface PlantSightingLocation {
-  submissionId: string;
+  submissionId?: string;
+  specimenId?: string;
   latitude: number;
   longitude: number;
 }
 
 export interface PlantSubmission {
-  photoCredit?: PhotoCredit | null;
   id: string;
+  specimenId: string | null;
   contributorName: string;
   contributorId?: string;
   photos?: PlantPhoto[];
   submittedAt: string | null;
+  observedAt: string | null;
   photoUrl: string | null;
   thumbnailUrl: string | null;
   bloomStart: string | null;
   bloomEnd: string | null;
+}
+
+
+// ============================================================
+// Specimens (physical plants) — CONTRACT.md 7.5
+// ============================================================
+
+export interface SpecimenPlant {
+  id: string;
+  commonName: string;
+  scientificName: string | null;
+  growthHabit: string | null;
+  status: string;
+}
+
+export interface SpecimenExternalSighting {
+  id: string;
+  latitude: number;
+  longitude: number;
+  observedAt: string | null;
+  bloomStart: string | null;
+  bloomEnd: string | null;
+  photoUrl: string | null;
+  thumbnailUrl: string | null;
+  photoCredit: PhotoCredit | null;
+}
+
+export interface Specimen {
+  id: string;
+  latitude: number;
+  longitude: number;
+  plant: SpecimenPlant;
+
+  dataSource: string;
+  bloomStart: string | null;
+  bloomEnd: string | null;
+  bloomStatus: string;
+  lastObservedAt: string | null;
+  submissionCount: number;
+  externalCount: number;
+
+  photoUrl: string | null;
+  thumbnailUrl: string | null;
+  photoCredit: PhotoCredit | null;
+
+  submissions: PlantSubmission[];
+  externalSightings: SpecimenExternalSighting[];
 }
 
 

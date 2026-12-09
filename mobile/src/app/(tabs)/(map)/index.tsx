@@ -12,13 +12,13 @@ export default function DiscoveryScreen() {
     focusLatitude,
     focusLongitude,
     focusPlantId,
-    focusSubmissionId,
+    focusSpecimenId,
     focusRequest,
   } = useLocalSearchParams<{
     focusLatitude?: string;
     focusLongitude?: string;
     focusPlantId?: string;
-    focusSubmissionId?: string;
+    focusSpecimenId?: string;
     focusRequest?: string;
   }>();
   const focusTarget = useMemo(() => {
@@ -37,10 +37,10 @@ export default function DiscoveryScreen() {
       latitude,
       longitude,
       plantId: focusPlantId,
-      submissionId: focusSubmissionId,
+      specimenId: focusSpecimenId,
       requestId: focusRequest || `${latitude},${longitude}`,
     };
-  }, [focusLatitude, focusLongitude, focusPlantId, focusRequest, focusSubmissionId]);
+  }, [focusLatitude, focusLongitude, focusPlantId, focusRequest, focusSpecimenId]);
   const [region, setRegion] = useState<MapRegion>(() =>
     focusTarget ? regionForMapFocus(focusTarget) : DEFAULT_DISCOVERY_REGION,
   );
@@ -52,10 +52,10 @@ export default function DiscoveryScreen() {
     retry: retryMap,
   } = useMapPins(region);
 
-  function openPlant(plantId: string) {
+  function openPlant(plantId: string, specimenId?: string) {
     router.push({
       pathname: '/plants/[id]',
-      params: { id: plantId },
+      params: { id: plantId, focusSpecimenId: specimenId },
     });
   }
 

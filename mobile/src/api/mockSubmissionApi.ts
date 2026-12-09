@@ -60,6 +60,11 @@ export function createMockSubmissionApi(): SubmissionApi {
   const plants: SubmissionPlantSearchResult[] =
     MOCK_PLANTS.map((plant) => ({ ...plant }));
 
+  const specimens = new Map<
+    string,
+    SubmissionPlantSearchResult
+  >();
+
   let photoSequence = 0;
   let entitySequence = 0;
 
@@ -220,30 +225,64 @@ export function createMockSubmissionApi(): SubmissionApi {
       }
 
       let plant: SubmissionPlantSearchResult;
+      let specimenId: string;
 
-      if (request.plant_id !== undefined) {
-        const existingPlant = plants.find(
-          (item) => item.id === request.plant_id,
+      if (request.specimen_id !== undefined) {
+        const knownSpecimen = specimens.get(
+          request.specimen_id,
         );
 
-        if (!existingPlant) {
+        if (knownSpecimen) {
+          plant = knownSpecimen;
+        } else if (request.plant_id !== undefined) {
+          const existingPlant = plants.find(
+            (item) => item.id === request.plant_id,
+          );
+
+          if (!existingPlant) {
+            throw new Error(
+              'Mock plant record not found.',
+            );
+          }
+
+          plant = existingPlant;
+          specimens.set(request.specimen_id, plant);
+        } else {
           throw new Error(
-            'Mock plant record not found.',
+            'Mock specimen record not found.',
           );
         }
 
-        plant = existingPlant;
+        specimenId = request.specimen_id;
       } else {
+        if (request.plant_id !== undefined) {
+          const existingPlant = plants.find(
+            (item) => item.id === request.plant_id,
+          );
+
+          if (!existingPlant) {
+            throw new Error(
+              'Mock plant record not found.',
+            );
+          }
+
+          plant = existingPlant;
+        } else {
+          entitySequence += 1;
+
+          plant = {
+            id: mockUuid(entitySequence),
+            common_name: request.new_plant_name.trim(),
+            scientific_name: null,
+            status: 'approved',
+          };
+
+          plants.push(plant);
+        }
+
         entitySequence += 1;
-
-        plant = {
-          id: mockUuid(entitySequence),
-          common_name: request.new_plant_name.trim(),
-          scientific_name: null,
-          status: 'approved',
-        };
-
-        plants.push(plant);
+        specimenId = mockUuid(entitySequence);
+        specimens.set(specimenId, plant);
       }
 
       entitySequence += 1;
@@ -251,6 +290,10 @@ export function createMockSubmissionApi(): SubmissionApi {
       return {
         ...MOCK_SUBMISSION_RESPONSE,
         id: mockUuid(entitySequence),
+        specimen_id: specimenId,
+        observed_at:
+          request.observed_at ??
+          MOCK_SUBMISSION_RESPONSE.observed_at,
         plant: {
           id: plant.id,
           common_name: plant.common_name,

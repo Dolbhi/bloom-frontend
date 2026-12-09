@@ -202,6 +202,11 @@ function isSubmissionResponse(
     isValidUuidV4(value.plant.id) &&
     isNonEmptyString(value.plant.common_name) &&
     isNonEmptyString(value.plant.status) &&
+    (value.specimen_id === undefined ||
+      isValidUuidV4(value.specimen_id)) &&
+    (value.observed_at === undefined ||
+      (isNonEmptyString(value.observed_at) &&
+        Number.isFinite(Date.parse(value.observed_at)))) &&
     isNonEmptyString(value.created_at) &&
     Number.isFinite(Date.parse(value.created_at))
   );

@@ -4,12 +4,13 @@ import type { PlantSightingLocation } from '../types/plant';
 import { colors } from '../theme/colors';
 type PlantLocationMapProps = {
   locations?: PlantSightingLocation[];
+  loading?: boolean;
   onMarkerPress?: (location: PlantSightingLocation) => void;
 };
-export function PlantLocationMap({ locations }: PlantLocationMapProps) {
+export function PlantLocationMap({ locations, loading = false }: PlantLocationMapProps) {
   return <View style={styles.card}>
     <Text style={styles.text}>Geographic map previews are available in the mobile application.</Text>
-    {!locations?.length ? <Text style={styles.text}>{locations ? 'No recorded locations.' : 'Location information unavailable.'}</Text> : <>
+    {loading ? <Text style={styles.text}>Loading recorded locations.</Text> : !locations?.length ? <Text style={styles.text}>{locations ? 'No recorded locations.' : 'Location information unavailable.'}</Text> : <>
       <Text style={styles.text}>{locations.length} recorded {locations.length === 1 ? 'location' : 'locations'}</Text>
     </>}
   </View>;

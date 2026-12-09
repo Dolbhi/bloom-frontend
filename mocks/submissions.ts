@@ -8,7 +8,7 @@ import type {
 } from '../mobile/src/types/submission';
 
 /**
- * Mock fixtures for CONTRACT.md v0.2.0, Section 4.
+ * Mock fixtures for CONTRACT.md v0.8.0, Section 4.
  *
  * These fixtures contain synthetic data.
  * They must never be treated as live backend records.
@@ -61,6 +61,7 @@ export const MOCK_EXISTING_PLANT_REQUEST: SubmissionCreateRequest = {
   photo_key: MOCK_PHOTO_PRESIGN_RESPONSE.photo_key,
   lat: -37.8136,
   lng: 144.9631,
+  observed_at: '2026-08-14T03:20:00Z',
   bloom_start: '2026-08-01',
   bloom_end: '2026-09-30',
   description: 'Mock flowering sighting for development.',
@@ -71,6 +72,7 @@ export const MOCK_NEW_PLANT_REQUEST: SubmissionCreateRequest = {
   photo_key: MOCK_PHOTO_PRESIGN_RESPONSE.photo_key,
   lat: -37.8136,
   lng: 144.9631,
+  observed_at: '2026-12-01T03:20:00Z',
   bloom_start: '2026-12-01',
   bloom_end: '2027-02-28',
   description: 'Synthetic cross-year flowering period.',
@@ -85,5 +87,7 @@ export const MOCK_SUBMISSION_RESPONSE: SubmissionCreateResponse = {
     common_name: MOCK_PLANTS[0].common_name,
     status: 'approved',
   },
+  specimen_id: '40000000-0000-4000-8000-000000000001',
+  observed_at: '2026-08-14T03:20:00Z',
   created_at: '2026-12-03T05:00:00Z',
 };
