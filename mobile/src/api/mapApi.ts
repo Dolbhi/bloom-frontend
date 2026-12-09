@@ -106,6 +106,7 @@ function isMapPin(
 export async function getMapPins(
   bounds: MapBounds,
   signal?: AbortSignal,
+  plantId?: string,
 ): Promise<MapPinsResponse> {
   const {
     west,
@@ -136,8 +137,16 @@ export async function getMapPins(
   const bbox =
     `${west},${south},${east},${north}`;
 
+  const query = new URLSearchParams({
+    bbox,
+  });
+
+  if (plantId) {
+    query.set('plant', plantId);
+  }
+
   const response = await fetch(
-    `${mapPinsUrl}?bbox=${encodeURIComponent(bbox)}`,
+    `${mapPinsUrl}?${query.toString()}`,
     { signal },
   );
 

@@ -2,7 +2,11 @@ import {
   authRequestResponse,
 } from './authApi';
 import { apiBaseUrl } from './apiClient';
+import { getMapPins } from './mapApi';
 import { isValidUuidV4 } from '../utils/submissionValidation';
+import type {
+  MapBounds,
+} from '../types/map';
 import type {
   PhotoCredit,
   PlantPhoto,
@@ -388,6 +392,48 @@ export const specimenApi: SpecimenApi = {
     return toSpecimen(body);
   },
 };
+
+export interface PlantSpecimenSummary {
+  specimenId: string;
+  latitude: number;
+  longitude: number;
+  externalCount: number;
+}
+
+// The map pins endpoint requires a bounding box and imposes no maximum
+// area, so a world-sized box returns every specimen for the filtered plant.
+const WORLD_BOUNDS: MapBounds = {
+  west: -180,
+  south: -90,
+  east: 180,
+  north: 90,
+};
+
+/**
+ * List the specimens (physical plants) that belong to a plant species.
+ *
+ * Plant details only embed community submissions and their locations, so
+ * imported-only specimens never appear there. The public map pin endpoint
+ * is the documented way to enumerate every specimen for a plant.
+ */
+export async function listSpecimensForPlant(
+  plantId: string,
+): Promise<PlantSpecimenSummary[]> {
+  const response = await getMapPins(
+    WORLD_BOUNDS,
+    undefined,
+    plantId,
+  );
+
+  return response.results
+    .filter((pin) => pin.plant.id === plantId)
+    .map((pin) => ({
+      specimenId: pin.id,
+      latitude: pin.lat,
+      longitude: pin.lng,
+      externalCount: pin.external_count,
+    }));
+}
 
 /**
  * Load imported sightings for the given specimens.

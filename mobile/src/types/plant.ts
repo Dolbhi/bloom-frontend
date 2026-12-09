@@ -40,7 +40,7 @@ export interface PlantPhoto {
 }
 
 export interface PlantSightingLocation {
-  submissionId: string;
+  submissionId?: string;
   specimenId?: string;
   latitude: number;
   longitude: number;
