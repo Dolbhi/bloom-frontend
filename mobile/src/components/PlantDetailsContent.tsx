@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Image, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 import { Button, IconButton, Text } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
@@ -15,6 +15,7 @@ import { BloomScreen } from '@/components/BloomScreen';
 import { PlantPhotoGallery } from '@/components/PlantPhotoGallery';
 import { PlantLocationMap } from '@/components/PlantLocationMap';
 import { PhotoCredit } from '@/components/PhotoCredit';
+import { PredictedFloweringWindow } from '@/components/PredictedFloweringWindow';
 import { SightingsList } from '@/components/SightingsList';
 import { SuggestPlantEditDialog } from '@/components/SuggestPlantEditDialog';
 import { ControlSize, Radii, Spacing } from '@/constants/theme';
@@ -123,7 +124,6 @@ export function PlantDetailsContent({
   onLocationPress?: (location: PlantSightingLocation) => void;
   focusSpecimenId?: string;
 }) {
-  const { fontScale } = useWindowDimensions();
   const { status: authStatus } = useAuth();
 
   const [state, setState] =
@@ -641,122 +641,19 @@ export function PlantDetailsContent({
           Bloom prediction
         </Text>
 
-        <View style={styles.card}>
-
-          {prediction ? (
-            <>
-              <Text style={styles.cardEyebrow}>
-                PREDICTED FLOWERING WINDOW
-              </Text>
-
-              <Text style={styles.predictionSummary}>
-                {prediction.summary}
-              </Text>
-
-              {plant.bloomMonths.length > 0 && (
-                <View
-                  style={styles.months}
-                  aria-hidden
-                >
-                  {calendarMonths.map(
-                    ({
-                      name,
-                      number,
-                      initial,
-                    }) => {
-                      const isBloomMonth =
-                        plant.bloomMonths.includes(
-                          number,
-                        );
-
-                      return (
-                        <View
-                          key={name}
-                          style={[
-                            styles.monthCell,
-                            {
-                              minWidth:
-                                10 * fontScale,
-                            },
-                          ]}
-                        >
-                          <Text
-                            style={styles.monthLabel}
-                          >
-                            {initial}
-                          </Text>
-
-                          <View
-                            style={[
-                              styles.monthBar,
-                              isBloomMonth &&
-                                styles.monthBarActive,
-                            ]}
-                          />
-                        </View>
-                      );
-                    },
-                  )}
-                </View>
-              )}
-
-              {plant.bloomMonths.length > 0 && (
-                <Text style={styles.helper}>
-                  Highlighted months indicate the
-                  predicted flowering window.
-                </Text>
-              )}
-
-              <View style={styles.predictionEvidence}>
-                <View style={styles.metadataRow}>
-                  <MaterialCommunityIcons
-                    name="chart-timeline-variant"
-                    size={24}
-                    color={colors.leafGreen}
-                    accessible={false}
-                  />
-
-                  <Text style={styles.cardTitle}>
-                    Supporting evidence
-                  </Text>
-                </View>
-
-                <Text style={styles.bodyText}>
-                  {prediction.basedOn !== null
-                    ? `Based on ${prediction.basedOn} ${
-                        prediction.basedOn === 1
-                          ? 'recorded sighting'
-                          : 'recorded sightings'
-                      }.`
-                    : 'Supporting sighting count unavailable.'}
-                </Text>
-
-                <Text style={styles.helper}>
-                  {prediction.confidence != null
-                    ? `Confidence score: ${Math.round(prediction.confidence * 100)}%${prediction.confidenceLabel ? ` (${prediction.confidenceLabel})` : ''}`
-                    : 'Confidence score: not available.'}
-                </Text>
-              </View>
-
-              <Text style={styles.helper}>
-                Predictions are estimates based on
-                available records, not confirmation
-                that a plant is currently flowering.
-              </Text>
-            </>
-          ) : (
-            <>
-              <Text style={styles.cardTitle}>
-                No prediction available
-              </Text>
-
-              <Text style={styles.bodyText}>
-                A flowering prediction is not
-                available for this plant yet.
-              </Text>
-            </>
-          )}
-        </View>
+        <PredictedFloweringWindow
+          summary={prediction?.summary ?? null}
+          bloomMonths={plant.bloomMonths}
+          evidence={
+            prediction
+              ? {
+                  basedOn: prediction.basedOn,
+                  confidence: prediction.confidence,
+                  confidenceLabel: prediction.confidenceLabel,
+                }
+              : null
+          }
+        />
 
 
         {/* ====================================================
@@ -1060,21 +957,6 @@ const styles = StyleSheet.create({
   // Shared cards and text
   // ----------------------------------------------------------
 
-  card: {
-    padding: Spacing.three,
-    borderRadius: Radii[24],
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.white,
-    gap: Spacing.twelve,
-  },
-
-  cardEyebrow: {
-    fontFamily: 'NotoSans_700Bold',
-    color: colors.leafGreen,
-    fontSize: 13,
-  },
-
   cardTitle: {
     color: colors.deepPlum,
     fontSize: 17,
@@ -1103,54 +985,6 @@ const styles = StyleSheet.create({
   sectionTitle: {
     ...displayTypography.sectionHeading,
     marginTop: Spacing.three,
-  },
-
-
-  // ----------------------------------------------------------
-  // Bloom prediction
-  // ----------------------------------------------------------
-
-  predictionSummary: {
-    color: colors.deepPlum,
-    fontFamily: 'NotoSans_700Bold',
-    fontSize: 18,
-    lineHeight: 28,
-  },
-
-  months: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.one,
-    marginVertical: Spacing.two,
-  },
-
-  monthCell: {
-    flexGrow: 1,
-    flexBasis: 0,
-    gap: Spacing.two,
-  },
-
-  monthLabel: {
-    fontSize: 12,
-    color: colors.leafGreen,
-    textAlign: 'center',
-  },
-
-  monthBar: {
-    height: Spacing.two,
-    backgroundColor: colors.border,
-    borderRadius: Radii[8],
-  },
-
-  monthBarActive: {
-    backgroundColor: colors.leafGreen,
-  },
-
-  predictionEvidence: {
-    backgroundColor: colors.paleGreen,
-    borderRadius: Radii[16],
-    padding: Spacing.three,
-    gap: Spacing.two,
   },
 
 

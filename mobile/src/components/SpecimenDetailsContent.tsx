@@ -13,6 +13,7 @@ import { specimenApi } from '@/api/specimenApi';
 import { BloomButton } from '@/components/BloomButton';
 import { PhotoCredit } from '@/components/PhotoCredit';
 import { PhotoGallery } from '@/components/PlantPhotoGallery';
+import { PredictedFloweringWindow } from '@/components/PredictedFloweringWindow';
 import { SightingsList } from '@/components/SightingsList';
 import { ControlSize, Radii, Spacing } from '@/constants/theme';
 import { colors } from '@/theme/colors';
@@ -48,6 +49,43 @@ function formatBloomStatus(value: string): string {
         ? value.replace(/_/g, ' ')
         : 'Bloom status unknown';
   }
+}
+
+function getMonth(value: string | null): number | null {
+  const match = value
+    ? /^\d{4}-(\d{2})-\d{2}$/.exec(value)
+    : null;
+
+  if (!match) return null;
+
+  const month = Number(match[1]);
+
+  return Number.isInteger(month) && month >= 1 && month <= 12
+    ? month
+    : null;
+}
+
+function getBloomMonths(
+  start: string | null,
+  end: string | null,
+): number[] {
+  const startMonth = getMonth(start);
+  const endMonth = getMonth(end);
+
+  if (startMonth === null || endMonth === null) return [];
+
+  const months: number[] = [];
+  let current = startMonth;
+
+  for (let index = 0; index < 12; index += 1) {
+    months.push(current);
+
+    if (current === endMonth) break;
+
+    current = current === 12 ? 1 : current + 1;
+  }
+
+  return months;
 }
 
 type SpecimenDetailsState =
@@ -307,33 +345,25 @@ export function SpecimenDetailsContent({
           Predicted flowering window
         </Text>
 
-        <View style={styles.card}>
-          <Text style={styles.cardEyebrow}>
-            PREDICTED FLOWERING WINDOW
-          </Text>
-
-          <Text style={styles.predictionSummary}>
-            {formatBloomStatus(specimen.bloomStatus)}
-          </Text>
-
-          <Text style={styles.bodyText}>
-            {formatMapDate(specimen.bloomStart)} –{' '}
-            {formatMapDate(specimen.bloomEnd)}
-          </Text>
-
-          <Text style={styles.helper}>
-            {specimen.lastObservedAt
+        <PredictedFloweringWindow
+          summary={formatBloomStatus(specimen.bloomStatus)}
+          bloomMonths={getBloomMonths(
+            specimen.bloomStart,
+            specimen.bloomEnd,
+          )}
+          dateRange={`${formatMapDate(specimen.bloomStart)} – ${formatMapDate(specimen.bloomEnd)}`}
+          evidence={{
+            basedOn:
+              specimen.submissionCount + specimen.externalCount,
+          }}
+          supportingNote={
+            specimen.lastObservedAt
               ? `Based on the most recent observation on ${formatTimestamp(
                   specimen.lastObservedAt,
                 )}.`
-              : 'Based on the most recent observation for this specimen.'}
-          </Text>
-
-          <Text style={styles.helper}>
-            Predictions are estimates based on available records, not
-            confirmation that this plant is currently flowering.
-          </Text>
-        </View>
+              : 'Based on the most recent observation for this specimen.'
+          }
+        />
 
         {/* Specimen photographs */}
         <Text
@@ -463,25 +493,6 @@ const styles = StyleSheet.create({
     color: colors.leafGreen,
     backgroundColor: colors.paleGreen,
   },
-  card: {
-    padding: Spacing.three,
-    borderRadius: Radii[24],
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.white,
-    gap: Spacing.twelve,
-  },
-  cardEyebrow: {
-    fontFamily: 'NotoSans_700Bold',
-    color: colors.leafGreen,
-    fontSize: 13,
-  },
-  cardTitle: {
-    color: colors.deepPlum,
-    fontSize: 17,
-    lineHeight: 25,
-    fontFamily: 'NotoSans_700Bold',
-  },
   helper: {
     color: colors.leafGreen,
     fontSize: 14,
@@ -495,12 +506,6 @@ const styles = StyleSheet.create({
   sectionTitle: {
     ...displayTypography.sectionHeading,
     marginTop: Spacing.three,
-  },
-  predictionSummary: {
-    color: colors.deepPlum,
-    fontFamily: 'NotoSans_700Bold',
-    fontSize: 18,
-    lineHeight: 28,
   },
   cta: {
     marginTop: Spacing.three,
