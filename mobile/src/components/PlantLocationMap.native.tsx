@@ -6,10 +6,12 @@ import { colors } from '../theme/colors';
 
 type PlantLocationMapProps = {
   locations?: PlantSightingLocation[];
+  loading?: boolean;
   onMarkerPress?: (location: PlantSightingLocation) => void;
 };
 
-export function PlantLocationMap({ locations, onMarkerPress }: PlantLocationMapProps) {
+export function PlantLocationMap({ locations, loading = false, onMarkerPress }: PlantLocationMapProps) {
+  if (loading) return <Text style={styles.text}>Loading recorded locations.</Text>;
   if (!locations?.length) return <Text style={styles.text}>{locations ? 'No recorded locations.' : 'Location information unavailable.'}</Text>;
   const latitudes = locations.map(location => location.latitude);
   const longitudes = locations.map(location => location.longitude);
@@ -20,11 +22,10 @@ export function PlantLocationMap({ locations, onMarkerPress }: PlantLocationMapP
   return <View style={styles.container}>
     <View style={styles.frame}>
       <MapView style={styles.map} initialRegion={region} scrollEnabled zoomEnabled rotateEnabled={false} pitchEnabled={false} toolbarEnabled={false}>
-        {locations.map((location, index) => <Marker key={`${location.submissionId}:${index}`} coordinate={{ latitude: location.latitude, longitude: location.longitude }} title={`Sighting ${index + 1}`} pinColor={colors.leafGreen} accessibilityLabel={`Sighting ${index + 1}`} onPress={() => onMarkerPress?.(location)} />)}
+        {locations.map((location, index) => <Marker key={`${location.specimenId ?? location.submissionId ?? 'location'}:${index}`} coordinate={{ latitude: location.latitude, longitude: location.longitude }} title={`Sighting ${index + 1}`} pinColor={colors.leafGreen} accessibilityLabel={`Sighting ${index + 1}`} onPress={() => onMarkerPress?.(location)} />)}
       </MapView>
     </View>
     <Text style={styles.text}>{locations.length} recorded {locations.length === 1 ? 'location' : 'locations'}. Drag to explore or pinch to zoom.</Text>
-    {locations.map((location, index) => <Text key={`${location.submissionId}:${index}`} style={styles.text}>Sighting {index + 1}: {location.latitude.toFixed(5)}, {location.longitude.toFixed(5)}</Text>)}
   </View>;
 }
 const styles = StyleSheet.create({ container: { gap: 8 }, frame: { height: 240, borderRadius: 16, overflow: 'hidden', borderWidth: 1, borderColor: colors.border, backgroundColor: colors.paleGreen }, map: { width: '100%', height: '100%' }, text: { color: colors.deepPlum, fontSize: 15, lineHeight: 23, fontFamily: 'NotoSans_400Regular' } });

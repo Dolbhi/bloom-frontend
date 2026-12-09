@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { router } from 'expo-router';
 import { BloomButton } from '../../../components/BloomButton';
 import { BloomFilterChip } from '../../../components/BloomFilterChip';
@@ -58,6 +59,7 @@ function SelectorSection({ label, items, columns }: {
 
 export default function SeasonsScreen() {
   const [selection, setSelection] = useState<CalendarSelection>({ month: new Date().getMonth() + 1 });
+  const [outlookExpanded, setOutlookExpanded] = useState(true);
   const { status: authStatus } = useAuth();
   const { status, plants, retry } = usePlantList();
   const {
@@ -106,9 +108,6 @@ export default function SeasonsScreen() {
       calendarPlantIds.has(plant.id)) &&
     plant.bloomMonths.some((month) => selectedMonths.includes(month)),
   );
-  const typicalResults = plants?.filter((plant) =>
-    (plant.typicalFloweringMonths ?? []).some((month) => selectedMonths.includes(month)),
-  );
   const count = results?.length ?? 0;
 
   return (
@@ -121,7 +120,7 @@ export default function SeasonsScreen() {
           <Text style={styles.location}>MELBOURNE · BLOOM CALENDAR</Text>
           <Text accessibilityRole="header" style={displayTypography.screenHeading}>Seasons</Text>
           <Text style={styles.body}>
-            Choose a season or month to explore flowering windows for Melbourne.
+            Choose a season or month to explore flowering windows and see the flowering windows of your tracked plants.
           </Text>
         </View>
       }
@@ -159,115 +158,63 @@ export default function SeasonsScreen() {
         </View>
 
         <View style={styles.card}>
-          <View style={styles.outlook}>
-            <Text style={styles.outlookLabel}>{period} outlook</Text>
-            <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={displayTypography.sectionHeading}>
-              {status === 'loading' || (calendarRelevant && calendarStatus === 'loading') ? 'Loading plants…'
-                : status === 'error' || (calendarRelevant && calendarStatus === 'error') ? 'Couldn’t load the bloom calendar.'
-                : status === 'empty' ? 'No plants are available.'
-                : `${count} matching ${count === 1 ? 'plant' : 'plants'}`}
-            </Text>
-          </View>
-          {status === 'error' && (
-            <View style={styles.empty}>
-              <BloomButton label="Retry" accessibilityLabel="Retry loading plants" onPress={retry} />
-            </View>
-          )}
-          {results && (count === 0 ? (
-            <Text style={styles.empty}>No flowering windows overlap this selection.</Text>
-          ) : results.map((plant) => (
-            <Pressable
-              key={plant.id}
-              style={({ pressed }) => [styles.plantRow, pressed && styles.pressed]}
-              onPress={() => router.push({ pathname: '/seasons/plants/[id]', params: { id: plant.id } })}
-              accessibilityRole="button"
-              accessibilityHint="Opens plant details"
-            >
-              <PlantPreviewPhoto
-                plantId={plant.id}
-                photo={plant.photo}
-                style={styles.photo}
-                accessibilityLabel={`Photo of ${plant.name}`}
-              />
-              <View style={styles.plantInfo}>
-                <Text style={styles.plantName}>{plant.name}</Text>
-                {plant.location ? <Text style={styles.body}>{plant.location}</Text> : null}
-                <Text style={styles.meta}>{plant.bloomWindow}</Text>
-                <Text style={styles.meta}>{plant.bloomStatus}</Text>
-              </View>
-              <Text style={styles.chevron} aria-hidden>›</Text>
-            </Pressable>
-          )))}
-        </View>
-
-        <View style={styles.section}>
-          <Text accessibilityRole="header" style={displayTypography.sectionHeading}>
-            Recorded species flowering months
-          </Text>
-          <View style={[styles.card, styles.timelineCard]}>
-            {status === 'loading' ? (
-              <Text style={styles.empty}>Loading recorded flowering months…</Text>
-            ) : typicalResults?.length ? (
-              <>
-                {typicalResults.map((plant) => (
-                  <Pressable
-                    key={plant.id}
-                    style={({ pressed }) => [styles.plantRow, pressed && styles.pressed]}
-                    onPress={() => router.push({ pathname: '/seasons/plants/[id]', params: { id: plant.id } })}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Open ${plant.name} details`}
-                  >
-                    <PlantPreviewPhoto
-                      plantId={plant.id}
-                      photo={plant.photo}
-                      style={styles.photo}
-                      accessibilityLabel={`Photo of ${plant.name}`}
-                    />
-                    <View style={styles.plantInfo}>
-                      <Text style={styles.plantName}>{plant.name}</Text>
-                      <Text style={styles.meta}>
-                        {plant.category} · {plant.typicalFloweringMonths?.length ?? 0} recorded months
-                      </Text>
-                    </View>
-                    <Text style={styles.chevron} aria-hidden>›</Text>
-                  </Pressable>
-                ))}
-                {typicalResults.map((plant) => (
-                  <View key={`${plant.id}-timeline`} style={styles.trackedPlant}>
-                    <View style={styles.timelineTitle}>
-                      <Text style={styles.plantName}>{plant.name}</Text>
-                      <Text style={styles.meta}>Recorded species months</Text>
-                    </View>
-                    <View style={styles.timeline} aria-hidden>
-                      {calendarMonths.map(({ name, number }) => (
-                        <View key={name} style={[
-                          styles.monthMarker,
-                          selectedMonths.includes(number) && styles.selectedMarker,
-                        ]}>
-                          <View style={[
-                            styles.monthBar,
-                            plant.typicalFloweringMonths?.includes(number) && styles.floweringBar,
-                          ]} />
-                        </View>
-                      ))}
-                    </View>
-                  </View>
-                ))}
-                <View style={styles.timeline} aria-hidden>
-                  {calendarMonths.map(({ name, initial }) => (
-                    <Text key={name} style={styles.monthInitial}>{initial}</Text>
-                  ))}
-                </View>
-                <Text style={styles.body}>
-                  These are recorded species months, not local bloom predictions. Weather and location can affect flowering.
-                </Text>
-              </>
-            ) : (
-              <Text style={styles.empty}>
-                No recorded species flowering months overlap this selection.
+          <Pressable
+            style={({ pressed }) => [styles.outlook, pressed && styles.outlookPressed]}
+            onPress={() => setOutlookExpanded((expanded) => !expanded)}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: outlookExpanded }}
+            accessibilityLabel={`${outlookExpanded ? 'Collapse' : 'Expand'} ${period} outlook`}
+          >
+            <View style={styles.outlookHeading}>
+              <Text style={styles.outlookLabel}>{period} outlook</Text>
+              <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={displayTypography.sectionHeading}>
+                {status === 'loading' || (calendarRelevant && calendarStatus === 'loading') ? 'Loading plants…'
+                  : status === 'error' || (calendarRelevant && calendarStatus === 'error') ? 'Couldn’t load the bloom calendar.'
+                  : status === 'empty' ? 'No plants are available.'
+                  : `${count} matching ${count === 1 ? 'plant' : 'plants'}`}
               </Text>
-            )}
-          </View>
+            </View>
+            <MaterialCommunityIcons
+              name={outlookExpanded ? 'chevron-up' : 'chevron-down'}
+              size={24}
+              color={colors.deepPlum}
+              accessible={false}
+            />
+          </Pressable>
+          {outlookExpanded && (
+            <>
+              {status === 'error' && (
+                <View style={styles.empty}>
+                  <BloomButton label="Retry" accessibilityLabel="Retry loading plants" onPress={retry} />
+                </View>
+              )}
+              {results && (count === 0 ? (
+                <Text style={styles.empty}>No flowering windows overlap this selection.</Text>
+              ) : results.map((plant) => (
+                <Pressable
+                  key={plant.id}
+                  style={({ pressed }) => [styles.plantRow, pressed && styles.pressed]}
+                  onPress={() => router.push({ pathname: '/seasons/plants/[id]', params: { id: plant.id } })}
+                  accessibilityRole="button"
+                  accessibilityHint="Opens plant details"
+                >
+                  <PlantPreviewPhoto
+                    plantId={plant.id}
+                    photo={plant.photo}
+                    style={styles.photo}
+                    accessibilityLabel={`Photo of ${plant.name}`}
+                  />
+                  <View style={styles.plantInfo}>
+                    <Text style={styles.plantName}>{plant.name}</Text>
+                    {plant.location ? <Text style={styles.body}>{plant.location}</Text> : null}
+                    <Text style={styles.meta}>{plant.bloomWindow}</Text>
+                    <Text style={styles.meta}>{plant.bloomStatus}</Text>
+                  </View>
+                  <Text style={styles.chevron} aria-hidden>›</Text>
+                </Pressable>
+              )))}
+            </>
+          )}
         </View>
 
         <View style={styles.section}>
@@ -365,7 +312,9 @@ const styles = StyleSheet.create({
   selectorRows: { gap: Spacing.one },
   chips: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one },
   card: { backgroundColor: colors.white, borderRadius: Radii[24], borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
-  outlook: { backgroundColor: colors.petalGreen, padding: Spacing.three, gap: Spacing.one },
+  outlook: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, backgroundColor: colors.petalGreen, padding: Spacing.three },
+  outlookPressed: { opacity: 0.84 },
+  outlookHeading: { flex: 1, minWidth: 0, gap: Spacing.one },
   outlookLabel: { fontFamily: 'NotoSans_700Bold', color: colors.deepPlum, fontSize: 13, textTransform: 'uppercase', letterSpacing: 0.8 },
   plantRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.twelve, padding: Spacing.twelve, borderTopWidth: 1, borderColor: colors.border },
   pressed: { backgroundColor: colors.palePurple },

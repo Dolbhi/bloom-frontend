@@ -108,7 +108,7 @@ function PhotoViewer({
               return (
                 <View key={photo.key} style={[styles.page, { width: pageWidth, height: pageHeight }]}>
                   {uri && (
-                    <GalleryImage uri={uri} label={`Community photograph ${i + 1}`} large />
+                    <GalleryImage uri={uri} label={`Photograph ${i + 1}`} large />
                   )}
                 </View>
               );
@@ -128,28 +128,35 @@ function PhotoViewer({
   );
 }
 
-export function PlantPhotoGallery({ submissions, hasMore }: { submissions?: PlantSubmission[]; hasMore?: boolean }) {
+export function PhotoGallery({
+  photos: input,
+  emptyMessage,
+  hasMore,
+  noun = 'community',
+}: {
+  photos: PlantPhoto[];
+  emptyMessage: string;
+  hasMore?: boolean;
+  noun?: string;
+}) {
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const seen = new Set<string>();
   const photos: Entry[] = [];
-  for (const submission of submissions ?? []) {
-    for (const photo of submission.photos ?? []) {
-      const url = photo.photoUrl ?? photo.thumbnailUrl;
-      if (!url || seen.has(url)) continue;
-      seen.add(url);
-      photos.push({
-        ...photo,
-        credit: photo.credit ?? submission.photoCredit,
-        key: `${submission.id}:${photo.id}`,
-      });
-    }
+  for (const photo of input) {
+    const url = photo.photoUrl ?? photo.thumbnailUrl;
+    if (!url || seen.has(url)) continue;
+    seen.add(url);
+    photos.push({
+      ...photo,
+      key: `${photo.id}:${url}`,
+    });
   }
-  if (!photos.length) return <Text style={styles.body}>{submissions ? 'No community photographs to display.' : 'Photograph information unavailable.'}</Text>;
+  if (!photos.length) return <Text style={styles.body}>{emptyMessage}</Text>;
   return <View style={styles.container}>
-    <Text style={styles.body}>{photos.length} loaded community {photos.length === 1 ? 'photograph' : 'photographs'}{hasMore ? ' (more sightings available)' : ''}. Select a photograph to enlarge it, then swipe or use the arrows to browse.</Text>
+    <Text style={styles.body}>{photos.length} loaded {noun} {photos.length === 1 ? 'photograph' : 'photographs'}{hasMore ? ' (more sightings available)' : ''}. Select a photograph to enlarge it, then swipe or use the arrows to browse.</Text>
     <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={styles.strip}>
       {photos.map((photo, i) => <Pressable key={photo.key} accessibilityRole="button" accessibilityLabel={`Enlarge photograph ${i + 1} of ${photos.length}`} onPress={() => setSelectedIndex(i)}>
-        <GalleryImage key={photo.thumbnailUrl ?? photo.photoUrl} uri={(photo.thumbnailUrl ?? photo.photoUrl)!} label={`Community photograph ${i + 1}`} />
+        <GalleryImage uri={(photo.thumbnailUrl ?? photo.photoUrl)!} label={`Photograph ${i + 1}`} />
       </Pressable>)}
     </ScrollView>
     <Modal visible={selectedIndex !== null} animationType="fade" onRequestClose={() => setSelectedIndex(null)}>
@@ -163,6 +170,26 @@ export function PlantPhotoGallery({ submissions, hasMore }: { submissions?: Plan
       )}
     </Modal>
   </View>;
+}
+
+export function PlantPhotoGallery({ submissions, hasMore }: { submissions?: PlantSubmission[]; hasMore?: boolean }) {
+  const photos: PlantPhoto[] = [];
+  for (const submission of submissions ?? []) {
+    for (const photo of submission.photos ?? []) {
+      photos.push(photo);
+    }
+  }
+  return (
+    <PhotoGallery
+      photos={photos}
+      hasMore={hasMore}
+      emptyMessage={
+        submissions
+          ? 'No community photographs to display.'
+          : 'Photograph information unavailable.'
+      }
+    />
+  );
 }
 const styles = StyleSheet.create({
   container: { gap: 12 }, strip: { gap: 12, paddingBottom: 8 },
