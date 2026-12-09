@@ -2,7 +2,10 @@ import { useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import { router } from 'expo-router';
 
+import { isContributorId } from '@/api/contributorApi';
+import { BloomButton } from '@/components/BloomButton';
 import { PhotoCredit } from '@/components/PhotoCredit';
 import { ReportSubmissionDialog } from '@/components/ReportSubmissionDialog';
 import { Radii, Spacing } from '@/constants/theme';
@@ -92,6 +95,21 @@ function CommunitySightingCard({
           </View>
         </View>
       </View>
+
+      {isContributorId(submission.contributorId) && (
+        <BloomButton
+          variant="secondary"
+          width="100%"
+          label="View contributor profile"
+          accessibilityLabel={`View contributor profile for ${submission.contributorName}`}
+          onPress={() =>
+            router.push({
+              pathname: '/contributors/[id]',
+              params: { id: submission.contributorId! },
+            })
+          }
+        />
+      )}
 
       <View style={styles.sightingFooter}>
         <Text style={styles.cardEyebrow}>
