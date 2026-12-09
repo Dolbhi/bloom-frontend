@@ -7,7 +7,7 @@ import { BloomFilterChip } from '../../../components/BloomFilterChip';
 import { BloomLogo } from '../../../components/BloomLogo';
 import { BloomPollenWarning } from '../../../components/BloomPollenWarning';
 import { BloomScreen } from '../../../components/BloomScreen';
-import { ControlSize, Radii, Spacing } from '../../../constants/theme';
+import { Radii, Spacing } from '../../../constants/theme';
 import { colors } from '../../../theme/colors';
 import { displayTypography } from '../../../theme/typography';
 import { useAuth } from '../../../context/AuthContext';
