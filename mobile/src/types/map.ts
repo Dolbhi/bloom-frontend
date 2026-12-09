@@ -74,7 +74,7 @@ export interface DiscoveryMapProps {
   truncated: boolean;
   onRetryMap: () => void;
   onRegionChange: (region: MapRegion) => void;
-  onOpenPlant: (plantId: string) => void;
+  onOpenPlant: (plantId: string, specimenId?: string) => void;
   focusTarget?: MapFocusTarget;
 }
 

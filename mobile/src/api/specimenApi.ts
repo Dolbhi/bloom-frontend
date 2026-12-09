@@ -425,8 +425,13 @@ export async function listSpecimensForPlant(
     plantId,
   );
 
+  const targetPlantId = plantId.toLowerCase();
+
   return response.results
-    .filter((pin) => pin.plant.id === plantId)
+    .filter(
+      (pin) =>
+        pin.plant.id.toLowerCase() === targetPlantId,
+    )
     .map((pin) => ({
       specimenId: pin.id,
       latitude: pin.lat,

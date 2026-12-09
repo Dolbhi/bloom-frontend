@@ -52,10 +52,10 @@ export default function DiscoveryScreen() {
     retry: retryMap,
   } = useMapPins(region);
 
-  function openPlant(plantId: string) {
+  function openPlant(plantId: string, specimenId?: string) {
     router.push({
       pathname: '/plants/[id]',
-      params: { id: plantId },
+      params: { id: plantId, focusSpecimenId: specimenId },
     });
   }
 

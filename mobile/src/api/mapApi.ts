@@ -178,19 +178,29 @@ export async function getMapPins(
 
     typeof result.truncated !== 'boolean' ||
 
-    !Array.isArray(result.results) ||
-    result.results.length > MAP_MAX_POINTS ||
-
-    !result.results.every(isMapPin)
+    !Array.isArray(result.results)
   ) {
     throw new Error(
       'Unexpected map response format.',
     );
   }
 
+  // Drop individual malformed pins instead of failing the whole response.
+  // A wide request (for example, every specimen for one plant) can include
+  // one outdated record; the remaining valid pins are still useful.
+  const validPins = result.results.filter(isMapPin);
+
+  if (result.results.length > 0 && validPins.length === 0) {
+    throw new Error(
+      'Unexpected map response format.',
+    );
+  }
+
+  const results = validPins.slice(0, MAP_MAX_POINTS);
+
   return {
     count: result.count,
     truncated: result.truncated,
-    results: result.results,
+    results,
   };
 }

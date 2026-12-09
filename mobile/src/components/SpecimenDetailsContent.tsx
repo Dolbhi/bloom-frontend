@@ -68,7 +68,7 @@ export function SpecimenDetailsContent({
   specimenId: string;
   embedded?: boolean;
   onClose?: () => void;
-  onOpenPlant?: (plantId: string) => void;
+  onOpenPlant?: (plantId: string, specimenId?: string) => void;
 }) {
   const [state, setState] = useState<SpecimenDetailsState>({
     status: 'loading',
@@ -115,13 +115,13 @@ export function SpecimenDetailsContent({
     }
   }
 
-  function openPlant(plantId: string) {
+  function openPlant(plantId: string, specimenId: string) {
     if (onOpenPlant) {
-      onOpenPlant(plantId);
+      onOpenPlant(plantId, specimenId);
     } else {
       router.push({
         pathname: '/plants/[id]',
-        params: { id: plantId },
+        params: { id: plantId, focusSpecimenId: specimenId },
       });
     }
   }
@@ -296,7 +296,7 @@ export function SpecimenDetailsContent({
           accessibilityLabel={`View details for ${plant.commonName}`}
           variant="secondary"
           width="100%"
-          onPress={() => openPlant(plant.id)}
+          onPress={() => openPlant(plant.id, specimen.id)}
         />
 
         {/* Predicted flowering window */}

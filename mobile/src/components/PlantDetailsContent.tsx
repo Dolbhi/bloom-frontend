@@ -8,6 +8,7 @@ import { plantApi } from '@/api/plantApi';
 import {
   getExternalSightingsForSpecimens,
   listSpecimensForPlant,
+  specimenApi,
 } from '@/api/specimenApi';
 import { BloomButton } from '@/components/BloomButton';
 import { BloomScreen } from '@/components/BloomScreen';
@@ -114,11 +115,13 @@ export function PlantDetailsContent({
   embedded = false,
   onClose,
   onLocationPress,
+  focusSpecimenId,
 }: {
   id: string;
   embedded?: boolean;
   onClose?: () => void;
   onLocationPress?: (location: PlantSightingLocation) => void;
+  focusSpecimenId?: string;
 }) {
   const { fontScale } = useWindowDimensions();
   const { status: authStatus } = useAuth();
@@ -170,7 +173,7 @@ export function PlantDetailsContent({
           .join(',')
       : '';
 
-  const specimenLoadKey = `${plantId}|${submissionSpecimenKey}`;
+  const specimenLoadKey = `${plantId}|${submissionSpecimenKey}|${focusSpecimenId ?? ''}`;
 
   function closeDetails() {
     if (onClose) {
@@ -263,9 +266,11 @@ export function PlantDetailsContent({
 
     async function load() {
       let locations: PlantSightingLocation[] = [];
-      let specimenIds = submissionSpecimenKey
-        ? submissionSpecimenKey.split(',')
-        : [];
+      const specimenIds = new Set<string>(
+        submissionSpecimenKey
+          ? submissionSpecimenKey.split(',')
+          : [],
+      );
 
       try {
         const specimens =
@@ -277,26 +282,59 @@ export function PlantDetailsContent({
           longitude: specimen.longitude,
         }));
 
-        specimenIds = [
-          ...new Set([
-            ...specimenIds,
-            ...specimens
-              .filter((specimen) => specimen.externalCount > 0)
-              .map((specimen) => specimen.specimenId),
-          ]),
-        ];
+        for (const specimen of specimens) {
+          if (specimen.externalCount > 0) {
+            specimenIds.add(specimen.specimenId);
+          }
+        }
       } catch {
         // The map may be unavailable; fall back to the specimens that
         // are referenced by the loaded community submissions.
       }
 
+      // The plant-wide map query can be incomplete or unavailable. The
+      // specimen the user opened from the map is known to exist, so load
+      // it directly to guarantee its location and sightings are shown.
+      if (focusSpecimenId) {
+        try {
+          const specimen =
+            await specimenApi.getSpecimenById(focusSpecimenId);
+
+          if (
+            specimen &&
+            specimen.plant.id.toLowerCase() ===
+              plantId.toLowerCase()
+          ) {
+            specimenIds.add(specimen.id);
+
+            if (
+              !locations.some(
+                (location) =>
+                  location.specimenId === specimen.id,
+              )
+            ) {
+              locations = [
+                {
+                  specimenId: specimen.id,
+                  latitude: specimen.latitude,
+                  longitude: specimen.longitude,
+                },
+                ...locations,
+              ];
+            }
+          }
+        } catch {
+          // Keep the enumerated specimens if this one cannot load.
+        }
+      }
+
       let externalSightings: SpecimenExternalSighting[] = [];
 
-      if (specimenIds.length > 0) {
+      if (specimenIds.size > 0) {
         try {
           externalSightings =
             await getExternalSightingsForSpecimens(
-              specimenIds,
+              [...specimenIds],
             );
         } catch {
           // Keep community sightings usable if imported data fails.
@@ -319,7 +357,12 @@ export function PlantDetailsContent({
     return () => {
       active = false;
     };
-  }, [plantId, specimenLoadKey, submissionSpecimenKey]);
+  }, [
+    plantId,
+    specimenLoadKey,
+    submissionSpecimenKey,
+    focusSpecimenId,
+  ]);
 
 
   // ----------------------------------------------------------
