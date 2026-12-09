@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { router } from 'expo-router';
 import { plantApi } from '@/api/plantApi';
+import { isContributorId } from '@/api/contributorApi';
 import { BloomButton } from '@/components/BloomButton';
 import { BloomScreen } from '@/components/BloomScreen';
 import { PlantPhotoGallery } from '@/components/PlantPhotoGallery';
@@ -110,6 +111,11 @@ function CommunitySightingCard({
 
 
       <PhotoCredit credit={submission.photoCredit} />
+      {isContributorId(submission.contributorId) && !submission.photoCredit && (
+        <BloomButton variant="secondary" width="100%" label="View contributor profile"
+          accessibilityLabel={`View contributor profile for ${submission.contributorName}`}
+          onPress={() => router.push({ pathname: '/contributors/[id]', params: { id: submission.contributorId! } })} />
+      )}
 
       {/* Recorded flowering period */}
 
