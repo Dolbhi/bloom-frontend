@@ -424,12 +424,15 @@ const WORLD_BOUNDS: MapBounds = {
  */
 export async function listSpecimensForPlant(
   plantId: string,
+  onIncomplete?: () => void,
 ): Promise<PlantSpecimenSummary[]> {
   const response = await getMapPins(
     WORLD_BOUNDS,
     undefined,
     plantId,
   );
+
+  if (response.truncated) onIncomplete?.();
 
   const targetPlantId = plantId.toLowerCase();
 
@@ -455,6 +458,7 @@ export async function listSpecimensForPlant(
  */
 export async function getExternalSightingsForSpecimens(
   specimenIds: readonly string[],
+  onIncomplete?: () => void,
 ): Promise<SpecimenExternalSighting[]> {
   const uniqueIds = [
     ...new Set(specimenIds.filter((id) => id)),
@@ -467,8 +471,13 @@ export async function getExternalSightingsForSpecimens(
     const specimens = await Promise.all(
       batch.map(async (id) => {
         try {
-          return await specimenApi.getSpecimenById(id);
+          const specimen = await specimenApi.getSpecimenById(id);
+          if (!specimen || specimen.externalCount > specimen.externalSightings.length) {
+            onIncomplete?.();
+          }
+          return specimen;
         } catch {
+          onIncomplete?.();
           return null;
         }
       }),

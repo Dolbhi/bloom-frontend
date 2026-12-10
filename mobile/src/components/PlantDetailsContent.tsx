@@ -148,7 +148,8 @@ export function PlantDetailsContent({
       key: string;
       locations: PlantSightingLocation[];
       externalSightings: SpecimenExternalSighting[];
-    }>({ key: '', locations: [], externalSightings: [] });
+      incomplete: boolean;
+    }>({ key: '', locations: [], externalSightings: [], incomplete: false });
 
   const { status } = state;
 
@@ -266,6 +267,8 @@ export function PlantDetailsContent({
 
     async function load() {
       let locations: PlantSightingLocation[] = [];
+      let incomplete = false;
+      const markIncomplete = () => { incomplete = true; };
       const specimenIds = new Set<string>(
         submissionSpecimenKey
           ? submissionSpecimenKey.split(',')
@@ -274,7 +277,7 @@ export function PlantDetailsContent({
 
       try {
         const specimens =
-          await listSpecimensForPlant(plantId);
+          await listSpecimensForPlant(plantId, markIncomplete);
 
         locations = specimens.map((specimen) => ({
           specimenId: specimen.specimenId,
@@ -288,6 +291,7 @@ export function PlantDetailsContent({
           }
         }
       } catch {
+        markIncomplete();
         // The map may be unavailable; fall back to the specimens that
         // are referenced by the loaded community submissions.
       }
@@ -324,6 +328,7 @@ export function PlantDetailsContent({
             }
           }
         } catch {
+          markIncomplete();
           // Keep the enumerated specimens if this one cannot load.
         }
       }
@@ -335,8 +340,10 @@ export function PlantDetailsContent({
           externalSightings =
             await getExternalSightingsForSpecimens(
               [...specimenIds],
+              markIncomplete,
             );
         } catch {
+          markIncomplete();
           // Keep community sightings usable if imported data fails.
         }
       }
@@ -349,6 +356,7 @@ export function PlantDetailsContent({
         key,
         locations,
         externalSightings,
+        incomplete,
       });
     }
 
@@ -445,9 +453,9 @@ export function PlantDetailsContent({
     plant.locations ?? [],
   );
 
-  const locationsLoading =
-    locations.length === 0 &&
-    specimenData.key !== specimenLoadKey;
+  const specimenDataLoading = specimenData.key !== specimenLoadKey;
+  const specimenDataIncomplete = !specimenDataLoading && specimenData.incomplete;
+  const locationsLoading = locations.length === 0 && specimenDataLoading;
 
   const showHeroPhoto =
     plant.hasRealPhoto === true &&
@@ -741,7 +749,7 @@ export function PlantDetailsContent({
         </Text>
         {Boolean(plant.hiddenSeedSightings) && (
           <Text style={styles.helper}>
-            Some demonstration sightings are hidden from this gallery but may still contribute to backend predictions.
+            Synthetic demonstration photographs are hidden. Their recorded sightings remain visible.
           </Text>
         )}
 
@@ -749,6 +757,11 @@ export function PlantDetailsContent({
         <Text accessibilityRole="header" style={styles.sectionTitle}>
           Where to find it
         </Text>
+        {specimenDataIncomplete && (
+          <Text accessibilityLiveRegion="polite" style={styles.helper}>
+            Some locations and imported sightings could not be loaded. Available records are shown below.
+          </Text>
+        )}
         <PlantLocationMap
           locations={locations}
           loading={locationsLoading}
@@ -777,8 +790,8 @@ export function PlantDetailsContent({
         <SightingsList
           submissions={submissions}
           externalSightings={specimenSightings}
-          emptyTitle="No sightings to display"
-          emptyMessage="Sightings will appear here when available."
+          emptyTitle={specimenDataLoading ? 'Loading sightings' : specimenDataIncomplete ? 'Sightings could not be fully loaded' : 'No sightings to display'}
+          emptyMessage={specimenDataLoading ? 'Checking imported observations.' : specimenDataIncomplete ? 'Some records are unavailable. Reopen plant details to try again.' : 'Sightings will appear here when available.'}
         />
 
         {plant.hasMoreSubmissions && (

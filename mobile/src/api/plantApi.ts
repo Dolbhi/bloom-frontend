@@ -439,22 +439,27 @@ function toCredit(record: CreditRecord | null | undefined): PhotoCredit | null {
   };
 }
 
+function displayPhotoUrl(value: string | null | undefined): string | null {
+  const url = safePhotoUrl(value);
+  return isSeedPhoto(url) ? null : url;
+}
+
 function toPhotos(record: SubmissionRecord): PlantPhoto[] {
   if (Array.isArray(record.photos)) {
     const photos = record.photos.flatMap((photo): PlantPhoto[] => {
       if (!photo) return [];
-      const photoUrl = safePhotoUrl(photo.photo_url);
-      const thumbnailUrl = safePhotoUrl(photo.thumbnail_url);
-      if ((!photoUrl && !thumbnailUrl) || isSeedPhoto(photoUrl ?? thumbnailUrl)) return [];
+      const photoUrl = displayPhotoUrl(photo.photo_url);
+      const thumbnailUrl = displayPhotoUrl(photo.thumbnail_url);
+      if (!photoUrl && !thumbnailUrl) return [];
       return [{ id: photo.id == null ? `legacy-${record.id}` : String(photo.id), photoUrl, thumbnailUrl,
         credit: null,
         createdAt: typeof photo.created_at === 'string' ? photo.created_at : null }];
     });
     if (photos.length > 0) return photos;
   }
-  const photoUrl = safePhotoUrl(record.photo_url);
-  const thumbnailUrl = safePhotoUrl(record.thumbnail_url);
-  return (photoUrl || thumbnailUrl) && !isSeedPhoto(photoUrl ?? thumbnailUrl) ? [{ id: `legacy-${record.id}`, photoUrl, thumbnailUrl, credit: null, createdAt: record.created_at ?? null }] : [];
+  const photoUrl = displayPhotoUrl(record.photo_url);
+  const thumbnailUrl = displayPhotoUrl(record.thumbnail_url);
+  return (photoUrl || thumbnailUrl) ? [{ id: `legacy-${record.id}`, photoUrl, thumbnailUrl, credit: null, createdAt: record.created_at ?? null }] : [];
 }
 
 function toLocations(
@@ -499,10 +504,10 @@ function toSubmission(
       record.observed_at ?? null,
 
     photoUrl:
-      safePhotoUrl(record.photo_url),
+      displayPhotoUrl(record.photo_url),
 
     thumbnailUrl:
-      safePhotoUrl(record.thumbnail_url),
+      displayPhotoUrl(record.thumbnail_url),
 
     bloomStart:
       record.bloom_start ?? null,
@@ -584,14 +589,17 @@ function toPlant(
       );
     }
   }
-  const visibleSubmissions = submissions.filter(submission =>
-    !isSeedPhoto(submission.photoUrl ?? submission.thumbnailUrl) || Boolean(submission.photos?.length));
-  const visibleLocations = toLocations(details, specimensBySubmission)?.filter(location =>
-    !submissions.some(submission => submission.id === location.submissionId &&
-      !visibleSubmissions.includes(submission)));
+  // Photo presentation must not remove observation history or locations.
+  const locations = toLocations(details, specimensBySubmission);
+  const hiddenSeedSightings = getSubmissionRecords(details).filter(record =>
+    isSeedPhoto(safePhotoUrl(record.photo_url)) ||
+    isSeedPhoto(safePhotoUrl(record.thumbnail_url)) ||
+    (Array.isArray(record.photos) && record.photos.some(photo => photo &&
+      (isSeedPhoto(safePhotoUrl(photo.photo_url)) ||
+        isSeedPhoto(safePhotoUrl(photo.thumbnail_url)))))).length;
 
   const backendHero = safePhotoUrl(details?.hero_photo_url ?? record.hero_photo_url);
-  const fallbackPhoto = visibleSubmissions.flatMap(submission => submission.photos ?? [])
+  const fallbackPhoto = submissions.flatMap(submission => submission.photos ?? [])
     .find(photo => photo.photoUrl || photo.thumbnailUrl);
   const useBackendHero = Boolean(backendHero && !isSeedPhoto(backendHero));
   const heroPhotoUrl = useBackendHero ? backendHero : fallbackPhoto?.photoUrl ?? fallbackPhoto?.thumbnailUrl ?? null;
@@ -672,15 +680,15 @@ function toPlant(
     contributorNote:
       'No contributor notes available',
 
-    locations: visibleLocations,
+    locations,
     hasMoreSubmissions: Boolean(details?.submissions && !Array.isArray(details.submissions) && details.submissions.next),
     submissions: details?.submissions
-      ? visibleSubmissions
+      ? submissions
       : undefined,
 
     submissionCount:
       getSubmissionCount(details),
-    hiddenSeedSightings: submissions.length - visibleSubmissions.length,
+    hiddenSeedSightings,
 
     prediction,
   };
