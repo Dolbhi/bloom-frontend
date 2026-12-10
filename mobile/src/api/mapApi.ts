@@ -1,3 +1,4 @@
+import { isSeedPhoto } from '../utils/photoPresentation';
 
 import type {
   MapBounds,
@@ -196,7 +197,10 @@ export async function getMapPins(
     );
   }
 
-  const results = validPins.slice(0, MAP_MAX_POINTS);
+  const results = validPins.slice(0, MAP_MAX_POINTS).map((pin) => ({
+    ...pin,
+    thumbnail_url: isSeedPhoto(pin.thumbnail_url) ? null : pin.thumbnail_url,
+  }));
 
   return {
     count: result.count,

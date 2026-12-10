@@ -1,3 +1,4 @@
+import { isSeedPhoto } from '../utils/photoPresentation';
 import {
   authRequestResponse,
 } from './authApi';
@@ -131,6 +132,11 @@ function safePhotoUrl(
   }
 }
 
+function displayPhotoUrl(value: string | null | undefined): string | null {
+  const url = safePhotoUrl(value);
+  return isSeedPhoto(url) ? null : url;
+}
+
 function toCredit(
   record: CreditRecord | null | undefined,
 ): PhotoCredit | null {
@@ -162,8 +168,8 @@ function toPhotos(record: SubmissionRecord): PlantPhoto[] {
       (photo): PlantPhoto[] => {
         if (!photo) return [];
 
-        const photoUrl = safePhotoUrl(photo.photo_url);
-        const thumbnailUrl = safePhotoUrl(photo.thumbnail_url);
+        const photoUrl = displayPhotoUrl(photo.photo_url);
+        const thumbnailUrl = displayPhotoUrl(photo.thumbnail_url);
 
         if (!photoUrl && !thumbnailUrl) return [];
 
@@ -186,8 +192,8 @@ function toPhotos(record: SubmissionRecord): PlantPhoto[] {
     if (photos.length > 0) return photos;
   }
 
-  const photoUrl = safePhotoUrl(record.photo_url);
-  const thumbnailUrl = safePhotoUrl(record.thumbnail_url);
+  const photoUrl = displayPhotoUrl(record.photo_url);
+  const thumbnailUrl = displayPhotoUrl(record.thumbnail_url);
 
   return photoUrl || thumbnailUrl
     ? [{
@@ -219,8 +225,8 @@ function toSubmission(
       'Contributor name unavailable',
     submittedAt: record.created_at ?? null,
     observedAt: record.observed_at ?? null,
-    photoUrl: safePhotoUrl(record.photo_url),
-    thumbnailUrl: safePhotoUrl(record.thumbnail_url),
+    photoUrl: displayPhotoUrl(record.photo_url),
+    thumbnailUrl: displayPhotoUrl(record.thumbnail_url),
     bloomStart: record.bloom_start ?? null,
     bloomEnd: record.bloom_end ?? null,
   };
@@ -246,8 +252,8 @@ function toExternalSighting(
     observedAt: record.observed_at ?? null,
     bloomStart: record.bloom_start ?? null,
     bloomEnd: record.bloom_end ?? null,
-    photoUrl: safePhotoUrl(record.photo_url),
-    thumbnailUrl: safePhotoUrl(record.thumbnail_url),
+    photoUrl: displayPhotoUrl(record.photo_url),
+    thumbnailUrl: displayPhotoUrl(record.thumbnail_url),
     photoCredit: toCredit(record.photo_credit),
   };
 }
@@ -327,8 +333,8 @@ function toSpecimen(record: SpecimenRecord): Specimen {
     lastObservedAt: record.last_observed_at ?? null,
     submissionCount: toCount(record.submission_count),
     externalCount: toCount(record.external_count),
-    photoUrl: safePhotoUrl(record.photo_url),
-    thumbnailUrl: safePhotoUrl(record.thumbnail_url),
+    photoUrl: displayPhotoUrl(record.photo_url),
+    thumbnailUrl: displayPhotoUrl(record.thumbnail_url),
     photoCredit: toCredit(record.photo_credit),
     submissions: getSubmissionRecords(record).map(toSubmission),
     externalSightings: Array.isArray(record.external_sightings)
