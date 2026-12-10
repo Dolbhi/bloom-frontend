@@ -20,6 +20,7 @@ import { SpecimenDetailsContent } from './SpecimenDetailsContent';
 import { Radii, Spacing } from '../constants/theme';
 import { usePlantNameSuggestions } from '../hooks/usePlantNameSuggestions';
 import { usePlantSearch } from '../hooks/usePlantSearch';
+import { usePlantLocation } from '../hooks/usePlantLocation';
 import { colors } from '../theme/colors';
 import type { PlantNameSuggestion } from '../services/plantNameCache';
 import {
@@ -42,6 +43,20 @@ import { getMapBloomStatus } from '../utils/mapPresentation';
 
 type SearchMethod = 'plants' | 'locations';
 type LocationCandidate = { latitude: number; longitude: number; name: string };
+
+async function withGeocodeTimeout<T>(request: Promise<T>, timeoutMs: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      request,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Geocoding timed out')), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
 
 function getLocationName(address: LocationGeocodedAddress | undefined, fallback: string) {
   if (!address) return fallback;
@@ -83,6 +98,9 @@ export function DiscoveryMap({
 }: DiscoveryMapProps) {
   const mapRef = useRef<MapView>(null);
   const locationPending = useRef(false);
+  const gpsPending = useRef(false);
+  const locationRequest = useRef(0);
+  const { getCurrentLocation, isLoading: gpsBusy, error: gpsError } = usePlantLocation();
   const mounted = useRef(false);
   const lastFocusRequest = useRef<string | null>(null);
   const pendingMapFocus = useRef<MapFocusTarget | null>(null);
@@ -166,6 +184,7 @@ export function DiscoveryMap({
 
   useEffect(() => {
     if (!focusTarget || !mapReady || lastFocusRequest.current === focusTarget.requestId) return;
+    locationRequest.current += 1;
     lastFocusRequest.current = focusTarget.requestId;
     pendingMapFocus.current = focusTarget;
     cancelSearchBlur();
@@ -198,6 +217,7 @@ export function DiscoveryMap({
   }
 
   function clearLocationSearch() {
+    locationRequest.current += 1;
     setLocationCandidates([]);
     setLocationMessage(null);
   }
@@ -289,8 +309,10 @@ export function DiscoveryMap({
   }
 
   async function searchLocation() {
-    if (locationPending.current) return;
-    const address = query.trim();
+    if (locationPending.current || gpsPending.current) return;
+    const address = queryRef.current.trim();
+    Keyboard.dismiss();
+    setSheetExpanded(true);
     if (address.length < 3) {
       setLocationMessage('Enter at least three characters.');
       return;
@@ -299,15 +321,17 @@ export function DiscoveryMap({
     locationPending.current = true;
     setLocationBusy(true);
     clearLocationSearch();
+    const requestId = locationRequest.current;
+    const isCurrent = () => mounted.current && locationRequest.current === requestId;
 
     try {
       if (Platform.OS === 'android') {
         let permission = await Location.getForegroundPermissionsAsync();
-        if (!mounted.current) return;
+        if (!isCurrent()) return;
         if (!permission.granted && permission.canAskAgain) {
           permission = await Location.requestForegroundPermissionsAsync();
         }
-        if (!mounted.current) return;
+        if (!isCurrent()) return;
         if (!permission.granted) {
           setLocationMessage(
             'Location search needs location permission on Android. You can enable it in Settings or move the map manually.',
@@ -316,8 +340,8 @@ export function DiscoveryMap({
         }
       }
 
-      const matches = await Location.geocodeAsync(address);
-      if (!mounted.current) return;
+      const matches = await withGeocodeTimeout(Location.geocodeAsync(address), 15000);
+      if (!isCurrent()) return;
       const unique = new Map<string, Omit<LocationCandidate, 'name'>>();
       for (const match of matches) {
         const { latitude, longitude } = match;
@@ -334,20 +358,32 @@ export function DiscoveryMap({
       }
 
       const candidates: LocationCandidate[] = [];
-      for (const candidate of Array.from(unique.values()).slice(0, 5)) {
-        const addresses = await Location.reverseGeocodeAsync(candidate);
-        if (!mounted.current) return;
+      for (const [index, candidate] of Array.from(unique.values()).slice(0, 5).entries()) {
         candidates.push({
           ...candidate,
-          name: getLocationName(addresses[0], address),
+          name: unique.size === 1 ? address : `${address} (match ${index + 1})`,
         });
       }
+      if (!isCurrent()) return;
+      // Show usable coordinates immediately; address enrichment is optional.
       setLocationCandidates(candidates);
+      for (const candidate of candidates) {
+        try {
+          const addresses = await withGeocodeTimeout(Location.reverseGeocodeAsync(candidate), 2000);
+          if (!isCurrent()) return;
+          const name = getLocationName(addresses[0], candidate.name);
+          setLocationCandidates((previous) => previous.map((item) =>
+            item.latitude === candidate.latitude && item.longitude === candidate.longitude
+              ? { ...item, name } : item));
+        } catch {
+          // Keep the valid coordinates and fallback label.
+        }
+      }
       if (candidates.length === 0) {
         setLocationMessage('No location found. Try adding the suburb, state or country.');
       }
     } catch {
-      if (mounted.current) {
+      if (isCurrent()) {
         setLocationMessage(
           'Location search is unavailable. Check your connection and location settings, or move the map manually.',
         );
@@ -359,6 +395,7 @@ export function DiscoveryMap({
   }
 
   function selectLocation(candidate: LocationCandidate) {
+    locationRequest.current += 1;
     setSelectedPinId(null);
     setOverlappingIds([]);
     mapRef.current?.animateToRegion({
@@ -371,7 +408,20 @@ export function DiscoveryMap({
     setSheetExpanded(false);
   }
 
-  function resetMap() {
+  async function centreOnCurrentLocation() {
+    if (gpsPending.current || locationPending.current || !mapReady) return;
+    gpsPending.current = true;
+    const requestId = locationRequest.current;
+    try {
+      const location = await getCurrentLocation();
+      if (!mounted.current || !location || requestId !== locationRequest.current) return;
+      resetMap(location.coordinates);
+    } finally {
+      gpsPending.current = false;
+    }
+  }
+
+  function resetMap(coordinates?: { latitude: number; longitude: number }) {
     setSelectedPinId(null);
     setOverlappingIds([]);
     cancelSearchBlur();
@@ -381,7 +431,7 @@ export function DiscoveryMap({
     resetPlantSearch();
     clearLocationSearch();
     setSheetExpanded(false);
-    mapRef.current?.animateToRegion(DEFAULT_DISCOVERY_REGION, 400);
+    mapRef.current?.animateToRegion(coordinates ? regionForMapFocus(coordinates) : DEFAULT_DISCOVERY_REGION, 400);
   }
 
   function selectPin(id: string) {
@@ -543,11 +593,20 @@ export function DiscoveryMap({
         <Text style={styles.helper}>
           Sightings are community records and do not guarantee that a plant is currently flowering.
         </Text>
+        {gpsError && (
+          <Text accessibilityLiveRegion="polite" style={styles.body}>{gpsError}</Text>
+        )}
+        <BloomButton
+          label={gpsBusy ? 'Finding your location…' : 'Use my current location'}
+          width="100%"
+          disabled={gpsBusy || locationBusy || !mapReady}
+          onPress={() => { void centreOnCurrentLocation(); }}
+        />
         <BloomButton
           label="Reset to Melbourne"
           variant="secondary"
           width="100%"
-          onPress={resetMap}
+          onPress={() => resetMap()}
         />
       </>
     );
@@ -659,8 +718,16 @@ export function DiscoveryMap({
             onBlur={handleSearchBlur}
             placeholder={searchMethod === 'plants' ? 'Search plants by name' : 'Search a park or street'}
             accessibilityLabel={searchMethod === 'plants' ? 'Search plants' : 'Search locations'}
-            disabled={locationBusy}
+            disabled={locationBusy || gpsBusy}
           />
+          {searchMethod === 'locations' && (
+            <BloomButton
+              label={locationBusy ? 'Searching locations…' : 'Search locations'}
+              width="100%"
+              disabled={locationBusy || gpsBusy || query.trim().length < 3}
+              onPress={() => { void searchLocation(); }}
+            />
+          )}
           {searchMethod === 'plants' &&
             plantSuggestionsOpen &&
             plantSuggestions.length > 0 && (

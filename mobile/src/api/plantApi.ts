@@ -1,3 +1,4 @@
+import { isSeedPhoto } from '../utils/photoPresentation';
 import {
   authRequest,
   authRequestResponse,
@@ -436,13 +437,6 @@ function toCredit(record: CreditRecord | null | undefined): PhotoCredit | null {
     source: record.source,
     sourceUrl: safePhotoUrl(record.source_url),
   };
-}
-
-function isSeedPhoto(value: string | null | undefined): boolean {
-  if (!value) return false;
-  try {
-    return /\/api\/v1\/photos\/submissions\/[^/]+\/seed\//.test(new URL(value).pathname);
-  } catch { return false; }
 }
 
 function toPhotos(record: SubmissionRecord): PlantPhoto[] {
