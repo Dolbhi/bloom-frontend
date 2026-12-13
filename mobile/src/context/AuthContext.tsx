@@ -10,7 +10,7 @@ import {
 type AuthState = {
   status: 'loading' | 'guest' | 'authenticated';
   user: User | null;
-  refresh: () => Promise<void>;
+  refresh: (knownUser?: User) => Promise<void>;
   signOut: () => Promise<void>;
 };
 
@@ -20,7 +20,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthState['status']>('loading');
   const [user, setUser] = useState<User | null>(null);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (knownUser?: User) => {
+    if (knownUser) {
+      setUser(knownUser);
+      setStatus('authenticated');
+      return;
+    }
+
     try {
       const currentUser = await getCurrentUser();
       setUser(currentUser);

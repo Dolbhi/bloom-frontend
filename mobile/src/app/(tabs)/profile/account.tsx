@@ -3,7 +3,7 @@ import { Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View }
 import { Text, TextInput } from 'react-native-paper';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { router } from 'expo-router';
-import { login, signup, updateDisplayName } from '@/api/authApi';
+import { login, resendVerification, signup, updateDisplayName } from '@/api/authApi';
 import { BloomButton } from '@/components/BloomButton';
 import { BloomFilterChip } from '@/components/BloomFilterChip';
 import { BloomLogo } from '@/components/BloomLogo';
@@ -64,15 +64,29 @@ export default function AccountScreen() {
       if (registering) {
         await signup(email.trim(), password, displayName.trim());
         setFeedback('Account created. Check your email to verify the account before write actions.');
+        await refresh();
       } else {
         await login(email.trim(), password);
         setFeedback('Signed in successfully.');
+        await refresh();
       }
-      await refresh();
       setPassword('');
       setConfirmation('');
     } catch (error) {
       setFeedback(error instanceof Error ? error.message : 'The account request failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const resendEmail = async () => {
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const result = await resendVerification(email.trim());
+      setFeedback(result.message);
+    } catch (error) {
+      setFeedback(error instanceof Error ? error.message : 'Could not resend the verification email.');
     } finally {
       setBusy(false);
     }
@@ -240,6 +254,15 @@ export default function AccountScreen() {
               disabled={busy}
               onPress={() => void submit()}
             />
+            {!registering && (
+              <BloomButton
+                variant="secondary"
+                label="Resend verification email"
+                width="100%"
+                disabled={busy || Boolean(emailError)}
+                onPress={() => void resendEmail()}
+              />
+            )}
             <BloomButton variant="secondary" label="Explore the map as a guest" width="100%" onPress={exploreAsGuest} />
           </View>
         )}
