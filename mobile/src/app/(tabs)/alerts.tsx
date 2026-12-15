@@ -151,20 +151,109 @@ export default function AlertsScreen() {
           <BloomLogo />
           <Text style={styles.eyebrow}>MELBOURNE · BLOOM &amp; POLLEN INFORMATION</Text>
           <Text accessibilityRole="header" style={displayTypography.screenHeading}>Alerts</Text>
-          <Text style={styles.body}>View pollen information and notifications for your Bloom account.</Text>
+          <Text style={styles.body}>See your bloom and hay fever notifications, manage preferences and explore trusted information.</Text>
         </View>
       }
     >
       <View style={styles.sections}>
-        <View style={styles.card}>
-          <Text style={styles.eyebrow}>LIVE POLLEN OUTLOOK</Text>
-          <Text accessibilityRole="header" style={displayTypography.sectionHeading}>Pollen forecast unavailable</Text>
-          <Text style={styles.body}>Bloom does not currently receive live pollen readings or forecasts.</Text>
-          <Text style={styles.helper}>
-            Hay-fever alerts combine bloom predictions with each plant’s allergen level. They are not live
-            pollen measurements. Use the trusted Melbourne Pollen resource below for current conditions.
-          </Text>
+        <View style={styles.alerts}>
+          <Text accessibilityRole="header" style={displayTypography.sectionHeading}>Your notifications</Text>
+          {status === 'loading' ? (
+            <View style={styles.status}>
+              <ActivityIndicator color={colors.purple} />
+              <Text style={styles.body}>Restoring your account session…</Text>
+            </View>
+          ) : status === 'guest' ? (
+            <View style={styles.status}>
+              <Text style={styles.cardTitle}>Sign in to see your notifications</Text>
+              <Text style={styles.body}>Notifications are private to your Bloom account.</Text>
+              <BloomButton
+                label="Sign in or create an account"
+                width="100%"
+                onPress={() => router.push('/profile/account')}
+              />
+            </View>
+          ) : notificationsUnavailable ? (
+            <View style={styles.card}>
+              <Text accessibilityRole="header" style={styles.cardTitle}>Notifications unavailable</Text>
+              <Text style={styles.body}>
+                Bloom notifications are not available right now. This feature will appear here once it is enabled.
+              </Text>
+              <Button mode="outlined" onPress={() => setReloadKey((key) => key + 1)}>Retry</Button>
+            </View>
+          ) : (
+            <>
+              <View style={styles.summary}>
+                <MaterialCommunityIcons name="weather-partly-cloudy" size={32} color={colors.leafGreen} accessible={false} />
+                <View style={styles.summaryText}>
+                  <Text style={styles.summaryTitle}>
+                    {loadingNotifications ? 'Loading notifications...' : notificationError ? 'Notifications need attention' : unreadCount === 0 ? 'All caught up' : `${unreadCount} unread notification${unreadCount === 1 ? '' : 's'}`}
+                  </Text>
+                  <Text style={styles.body}>Notifications for your signed-in Bloom account.</Text>
+                </View>
+              </View>
+              <Button
+                mode="outlined"
+                disabled={loadingNotifications || busyIds.size > 0}
+                onPress={() => setReloadKey((key) => key + 1)}
+                accessibilityLabel="Refresh notifications"
+              >
+                Refresh notifications
+              </Button>
+              <View style={styles.filters}>
+                {notificationFilters.map(({ value, label }) => (
+                  <BloomFilterChip
+                    key={value}
+                    label={label}
+                    selected={notificationFilter === value}
+                    onPress={() => setNotificationFilter(value)}
+                  />
+                ))}
+              </View>
+              {notificationError ? (
+                <View style={styles.errorBox}>
+                  <Text accessibilityRole="alert" style={styles.error}>{notificationError}</Text>
+                  <Button mode="outlined" onPress={() => setReloadKey((key) => key + 1)}>Retry</Button>
+                </View>
+              ) : null}
+              {loadingNotifications ? (
+                <View style={styles.status}>
+                  <ActivityIndicator color={colors.purple} />
+                  <Text style={styles.body}>Loading notifications…</Text>
+                </View>
+              ) : visibleNotifications.length === 0 && !notificationError ? (
+                <Text style={styles.empty}>No notifications in this filter.</Text>
+              ) : (
+                visibleNotifications.map((notification) => (
+                  <BloomNotificationCard
+                    key={notification.id}
+                    notification={notification}
+                    busy={busyIds.has(notification.id)}
+                    onMarkRead={() => updateNotification(notification.id, 'read')}
+                    onDismiss={() => updateNotification(notification.id, 'dismiss')}
+                  />
+                ))
+              )}
+              <Text style={styles.disclaimer}>
+                Alerts are generated from your saved alert location and preferences. Push delivery is not
+                enabled yet.
+              </Text>
+            </>
+          )}
         </View>
+
+        {status === 'authenticated' && (
+          <View style={styles.alerts}>
+            <Text accessibilityRole="header" style={displayTypography.sectionHeading}>Alert preferences</Text>
+            <AlertPreferencesCard />
+          </View>
+        )}
+
+        <BloomPollenWarning
+          variant="information"
+          title="Hay fever and pollen information"
+          body="Hay fever alerts use flowering predictions and recorded plant allergen levels, not airborne pollen measurements. Bloom does not receive live pollen forecasts. Check the trusted resources below for current conditions."
+        />
 
         <View style={styles.alerts}>
           <Text accessibilityRole="header" style={displayTypography.sectionHeading}>Trusted information</Text>
@@ -225,11 +314,6 @@ export default function AlertsScreen() {
                   onPress={() => { void openResource('thunderstormAsthma'); }}
                 />
               </View>
-              <BloomPollenWarning
-                variant="information"
-                title="Flowering does not measure pollen risk"
-                body="Bloom predictions estimate when plants may flower. They do not measure airborne pollen or predict your personal allergy symptoms."
-              />
             </>
           )}
 
@@ -256,91 +340,6 @@ export default function AlertsScreen() {
             <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>
               {linkError}
             </Text>
-          )}
-        </View>
-
-        {status === 'authenticated' && (
-          <View style={styles.alerts}>
-            <Text accessibilityRole="header" style={displayTypography.sectionHeading}>Alert preferences</Text>
-            <AlertPreferencesCard />
-          </View>
-        )}
-
-        <View style={styles.alerts}>
-          <Text accessibilityRole="header" style={displayTypography.sectionHeading}>Notifications</Text>
-          {status === 'loading' ? (
-            <View style={styles.status}>
-              <ActivityIndicator color={colors.purple} />
-              <Text style={styles.body}>Restoring your account session…</Text>
-            </View>
-          ) : status === 'guest' ? (
-            <View style={styles.status}>
-              <Text style={styles.cardTitle}>Sign in to see your notifications</Text>
-              <Text style={styles.body}>Notifications are private to your Bloom account.</Text>
-              <BloomButton
-                label="Sign in or create an account"
-                width="100%"
-                onPress={() => router.push('/profile/account')}
-              />
-            </View>
-          ) : notificationsUnavailable ? (
-            <View style={styles.card}>
-              <Text accessibilityRole="header" style={styles.cardTitle}>Notifications unavailable</Text>
-              <Text style={styles.body}>
-                Bloom notifications are not available right now. This feature will appear here once it is enabled.
-              </Text>
-              <Button mode="outlined" onPress={() => setReloadKey((key) => key + 1)}>Retry</Button>
-            </View>
-          ) : (
-            <>
-              <View style={styles.summary}>
-                <MaterialCommunityIcons name="weather-partly-cloudy" size={32} color={colors.leafGreen} accessible={false} />
-                <View style={styles.summaryText}>
-                  <Text style={styles.summaryTitle}>
-                    {unreadCount === 0 ? 'All caught up' : `${unreadCount} unread notification${unreadCount === 1 ? '' : 's'}`}
-                  </Text>
-                  <Text style={styles.body}>Notifications for your signed-in Bloom account.</Text>
-                </View>
-              </View>
-              <View style={styles.filters}>
-                {notificationFilters.map(({ value, label }) => (
-                  <BloomFilterChip
-                    key={value}
-                    label={label}
-                    selected={notificationFilter === value}
-                    onPress={() => setNotificationFilter(value)}
-                  />
-                ))}
-              </View>
-              {notificationError ? (
-                <View style={styles.errorBox}>
-                  <Text accessibilityRole="alert" style={styles.error}>{notificationError}</Text>
-                  <Button mode="outlined" onPress={() => setReloadKey((key) => key + 1)}>Retry</Button>
-                </View>
-              ) : null}
-              {loadingNotifications ? (
-                <View style={styles.status}>
-                  <ActivityIndicator color={colors.purple} />
-                  <Text style={styles.body}>Loading notifications…</Text>
-                </View>
-              ) : visibleNotifications.length === 0 && !notificationError ? (
-                <Text style={styles.empty}>No notifications in this filter.</Text>
-              ) : (
-                visibleNotifications.map((notification) => (
-                  <BloomNotificationCard
-                    key={notification.id}
-                    notification={notification}
-                    busy={busyIds.has(notification.id)}
-                    onMarkRead={() => updateNotification(notification.id, 'read')}
-                    onDismiss={() => updateNotification(notification.id, 'dismiss')}
-                  />
-                ))
-              )}
-              <Text style={styles.disclaimer}>
-                Alerts are generated from your saved alert location and preferences. Push delivery is not
-                enabled yet.
-              </Text>
-            </>
           )}
         </View>
 
