@@ -13,23 +13,17 @@ import {
 import {
   isValidUuidV4,
 } from '../utils/submissionValidation';
+import {
+  apiBaseUrl,
+} from './apiClient';
 
 
 // ============================================================
 // API configuration
 // ============================================================
 
-const API_URL =
-  process.env.EXPO_PUBLIC_API_URL?.trim();
-
-if (!API_URL) {
-  throw new Error(
-    'EXPO_PUBLIC_API_URL must be configured.',
-  );
-}
-
 const mapPinsUrl =
-  `${API_URL.replace(/\/+$/, '')}/map/pins/`;
+  `${apiBaseUrl}/map/pins/`;
 
 
 // ============================================================

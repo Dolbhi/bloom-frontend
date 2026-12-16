@@ -41,6 +41,48 @@ type AuthTokens = {
 
 let accessToken: string | null = null;
 let refreshPromise: Promise<string | null> | null = null;
+const AUTH_REQUEST_TIMEOUT_MS = 20_000;
+
+class AuthRequestTimeoutError extends Error {
+  constructor() {
+    super('The account request timed out. Check your connection and try again.');
+    this.name = 'AuthRequestTimeoutError';
+  }
+}
+
+async function authFetch(
+  url: string,
+  init: RequestInit,
+): Promise<Response> {
+  const timeoutController = new AbortController();
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+
+  const abortFromCaller = () => timeoutController.abort();
+  if (init.signal) {
+    if (init.signal.aborted) {
+      timeoutController.abort();
+    } else {
+      init.signal.addEventListener('abort', abortFromCaller, { once: true });
+    }
+  }
+
+  const timeout = new Promise<never>((_, reject) => {
+    timeoutId = setTimeout(() => {
+      timeoutController.abort();
+      reject(new AuthRequestTimeoutError());
+    }, AUTH_REQUEST_TIMEOUT_MS);
+  });
+
+  try {
+    return await Promise.race([
+      fetch(url, { ...init, signal: timeoutController.signal }),
+      timeout,
+    ]);
+  } finally {
+    if (timeoutId !== undefined) clearTimeout(timeoutId);
+    init.signal?.removeEventListener('abort', abortFromCaller);
+  }
+}
 
 type SessionExpiredListener = () => void;
 const sessionExpiredListeners =
@@ -124,7 +166,7 @@ export async function authRequestResponse(
   }
   if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
 
-  const response = await fetch(absoluteApiUrl(path), { ...init, headers });
+  const response = await authFetch(absoluteApiUrl(path), { ...init, headers });
   if (response.status === 401 && retryAfterRefresh) {
     const refreshed = await refreshAccessToken();
     if (!refreshed) {
@@ -151,22 +193,29 @@ export async function authRequest<T>(
 export async function refreshAccessToken(): Promise<string | null> {
   if (refreshPromise) return refreshPromise;
   refreshPromise = (async () => {
-    const refresh = await getRefreshToken();
-    if (!refresh) return null;
-    const response = await fetch(absoluteApiUrl('/auth/refresh/'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ refresh }),
-    });
-    if (!response.ok) {
+    try {
+      const refresh = await getRefreshToken();
+      if (!refresh) return null;
+      const response = await authFetch(absoluteApiUrl('/auth/refresh/'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ refresh }),
+      });
+      if (!response.ok) {
+        accessToken = null;
+        if (response.status === 401 || response.status === 400) {
+          await deleteRefreshToken();
+        }
+        return null;
+      }
+      const tokens = await response.json() as { access: string; refresh: string };
+      accessToken = tokens.access;
+      await saveRefreshToken(tokens.refresh);
+      return tokens.access;
+    } catch {
       accessToken = null;
-      await deleteRefreshToken();
       return null;
     }
-    const tokens = await response.json() as { access: string; refresh: string };
-    accessToken = tokens.access;
-    await saveRefreshToken(tokens.refresh);
-    return tokens.access;
   })();
 
   try {
@@ -193,12 +242,10 @@ export async function login(email: string, password: string): Promise<User> {
 }
 
 export async function signup(email: string, password: string, displayName: string): Promise<User> {
-  const result = await authRequest<AuthTokens>('/auth/signup/', {
+  const result = await authRequest<{ user: User }>('/auth/signup/', {
     method: 'POST',
     body: JSON.stringify({ email, password, display_name: displayName }),
   }, false);
-  accessToken = result.access;
-  await saveRefreshToken(result.refresh);
   return result.user;
 }
 
@@ -206,10 +253,51 @@ export type PasswordResetResponse = {
   message: string;
 };
 
+export type ResendVerificationResponse = {
+  message: string;
+};
+
+export async function resendVerification(email: string): Promise<ResendVerificationResponse> {
+  return authRequest<ResendVerificationResponse>('/auth/resend-verification/', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  }, false);
+}
+
 export async function requestPasswordReset(email: string): Promise<PasswordResetResponse> {
   return authRequest<PasswordResetResponse>('/auth/password-reset/', {
     method: 'POST',
     body: JSON.stringify({ email }),
+  }, false);
+}
+
+export type EmailVerificationResponse = {
+  message: string;
+  user: User;
+};
+
+export async function verifyEmail(
+  uid: string,
+  token: string,
+): Promise<EmailVerificationResponse> {
+  return authRequest<EmailVerificationResponse>('/auth/verify-email/', {
+    method: 'POST',
+    body: JSON.stringify({ uid, token }),
+  }, false);
+}
+
+export type PasswordResetConfirmResponse = {
+  message: string;
+};
+
+export async function confirmPasswordReset(
+  uid: string,
+  token: string,
+  newPassword: string,
+): Promise<PasswordResetConfirmResponse> {
+  return authRequest<PasswordResetConfirmResponse>('/auth/password-reset/confirm/', {
+    method: 'POST',
+    body: JSON.stringify({ uid, token, new_password: newPassword }),
   }, false);
 }
 
